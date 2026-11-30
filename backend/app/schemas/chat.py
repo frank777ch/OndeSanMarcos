@@ -61,6 +61,13 @@ class Coordinate(BaseModel):
     longitude: float = Field(..., description="Longitud en grados decimales.")
 
 
+class RouteInfo(BaseModel):
+    """Ruta que pide la pregunta (HU-46): slugs de lugar, como `LocationResult.id`."""
+
+    origin: str | None = Field(default=None, description="Lugar de partida, si la pregunta lo nombra.")
+    destination: str = Field(..., description="Lugar de llegada.")
+
+
 class ChatResponse(BaseModel):
     """Respuesta del asistente para una consulta.
 
@@ -81,4 +88,8 @@ class ChatResponse(BaseModel):
     destination: Coordinate | None = Field(
         default=None,
         description="Coordenada destino cuando se solicita enrutamiento.",
+    )
+    route: RouteInfo | None = Field(
+        default=None,
+        description="Origen y destino de la ruta (HU-46): la web abre el planificador con ellos.",
     )

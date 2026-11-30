@@ -9,7 +9,7 @@ Revisión del asistente RAG (`backend/app/rag/` y `web/src/features/chat/`) hech
 | 1 | Recordar la conversación | Falla hoy | Alto | Medio | HU-42 | ✅ Hecha |
 | 2 | Guardrails que no rechacen preguntas válidas | Falla hoy | Alto | Bajo | HU-45 | ✅ Hecha |
 | 3 | Límite de peticiones en `/api/chat` | Riesgo | Alto | Bajo | Nueva | ⬜ Pendiente |
-| 4 | «¿Cómo llego?» traza la ruta | Falla hoy | Medio | Bajo | HU-14 | ⬜ Pendiente |
+| 4 | «¿Cómo llego?» traza la ruta | Falla hoy | Medio | Bajo | HU-46 | 🚧 En curso |
 | 5 | Respuestas en streaming | Experiencia | Medio | Medio | HU-43 | ✅ Hecha |
 | 6 | Preguntas sugeridas | Experiencia | Medio | Bajo | HU-06 | ✅ Hecha |
 | 7 | Eventos por fecha («¿qué hay hoy?») | Falla hoy | Medio | Medio | HU-34 | ⬜ Pendiente |
@@ -86,6 +86,8 @@ La segunda pregunta no nombra ningún lugar ni término del campus, así que los
 **Requisito ya cubierto.** En producción uvicorn corre con `--proxy-headers`, así que la IP que llega es la del cliente y no la de Traefik.
 
 ### 4. «¿Cómo llego a…?» no traza la ruta
+
+> 🚧 En curso en HU-46 (`spec/HU-46/`), ampliada con «desde … hasta …» y la salida por la puerta más cercana.
 
 **Qué pasa.** El backend detecta la intención de ir a un lugar (`app/rag/intent.py`) y devuelve `draw_route: true` y `destination`, pero **la web los ignora**. `drawRoute` solo aparece en los tipos y en el cliente (`services/api/chatApi.ts`, `features/chat/types`). La respuesta muestra la tarjeta «Ver en el mapa» igual que cualquier otra.
 

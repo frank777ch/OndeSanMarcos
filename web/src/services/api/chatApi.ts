@@ -9,6 +9,7 @@ interface ChatApiResponse {
   locations?: { id: string; name: string; schedule?: string | null }[] | null
   draw_route?: boolean | null
   destination?: Coordinate | null
+  route?: { origin?: string | null; destination?: string | null } | null
 }
 
 /** Evento del flujo de `POST /api/chat/stream` (HU-43), una línea JSON cada uno. */
@@ -44,6 +45,9 @@ function toChatResponse(raw: ChatApiResponse | null | undefined): ChatResponse {
     })),
     drawRoute: raw.draw_route ?? false,
     destination: raw.destination ?? null,
+    route: raw.route?.destination
+      ? { originId: raw.route.origin ?? null, destinationId: raw.route.destination }
+      : null,
   }
 }
 

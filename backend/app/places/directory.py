@@ -131,7 +131,13 @@ class PlaceDirectory:
         return [place for _, place in found]
 
     def mentions(self, text: str) -> list[list[CampusPlace]]:
+        """Lugares que nombra un texto, una entrada por mención (ver `mention_spans`)."""
+        return [places for _start, _end, places in self.mention_spans(text)]
+
+    def mention_spans(self, text: str) -> list[tuple[int, int, list[CampusPlace]]]:
         """Lugares que nombra un texto, una entrada por mención y en orden de aparición (HU-44).
+
+        Cada entrada es `(inicio, fin, lugares)`, con posiciones sobre el texto normalizado.
 
         Cada mención es una palabra clave como palabra completa. Si dos menciones se solapan gana la
         más larga: «cafetería de la facultad de ingeniería civil» es la cafetería, no también la
@@ -159,7 +165,8 @@ class PlaceDirectory:
                 continue
             taken.append(key)
             groups[key] = [place]
-        return [groups[key] for key in sorted(groups)]
+        # Posiciones sobre `normalize(text)`: sirven para ver qué palabra va antes (HU-46).
+        return [(start, end, groups[(start, end)]) for start, end in sorted(groups)]
 
     def get(self, slug: str) -> CampusPlace | None:
         return self._all().get(slug)

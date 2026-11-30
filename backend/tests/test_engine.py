@@ -239,7 +239,7 @@ def test_rf_44_2_la_pregunta_y_la_ruta_van_primero():
     result = _engine_44("El Rectorado está frente a la Biblioteca Central.").answer("¿cómo llego al rectorado?")
     assert _ids44(result) == ["rectorado", "biblioteca-central"]
     assert result.draw_route is True
-    assert "Te guío a Rectorado" in result.answer
+    assert 'Toca "Cómo llegar" para ver la ruta a Rectorado.' in result.answer
 
 
 def test_rf_44_2_el_lugar_del_mejor_documento_va_al_final():
@@ -429,6 +429,6 @@ def test_rf_45_12_tras_una_lista_la_invitacion_va_aparte():
     texto = engine._compose(lista, [comedor, comedor])
     assert texto == lista + '\n\nToca "Ver en mapa" en cualquiera para ubicarlo.'
     assert engine._compose("Queda al lado.", [comedor]) == 'Queda al lado. Toca "Ver en mapa" para ubicarlo.'
-    assert engine._compose("Pasos:\n1. Entra.", [comedor], draw_route=True).endswith(
-        "1. Entra.\n\nTe guío a Comedor Universitario: trazo la ruta en el mapa."
+    assert engine._compose("Pasos:\n1. Entra.", [comedor], (None, comedor)).endswith(
+        '1. Entra.\n\nToca "Cómo llegar" para ver la ruta a Comedor Universitario.'
     )

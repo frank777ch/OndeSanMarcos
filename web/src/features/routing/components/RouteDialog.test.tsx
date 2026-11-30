@@ -206,16 +206,16 @@ describe('RouteDialog', () => {
       expect(locate).not.toHaveBeenCalled()
     })
 
-    it('RF-13.23: lejos del campus avisa que el punto de partida no tiene camino', async () => {
+    it('RF-46.11, 46.12: lejos del campus la ruta parte de la puerta más cercana', async () => {
       locate.mockResolvedValue({ coordinates: [-77.03, -12.0], accuracy: 5 })
       setup()
       await userEvent.click(screen.getByRole('button', { name: 'Planificar ruta' }))
       await userEvent.click(from())
       await userEvent.click(screen.getByRole('option', { name: 'Mi ubicación' }))
-      await pick(to(), 'puerta 3', /Puerta 3/)
-      const alert = await screen.findByRole('alert')
-      expect(alert).toHaveTextContent('Estás muy lejos de los caminos del campus')
-      expect(alert).toHaveTextContent('punto de partida')
+      await pick(to(), 'sistemas', /Sistemas/)
+      const status = await screen.findByText(/Estás fuera del campus/)
+      expect(status).toHaveTextContent(/La ruta empieza en la Puerta \d+, la más cercana a ti/)
+      expect((from() as HTMLInputElement).value).toMatch(/^Puerta \d+$/)
     })
   })
 })

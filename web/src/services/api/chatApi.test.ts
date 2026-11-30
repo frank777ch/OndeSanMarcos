@@ -70,7 +70,17 @@ describe('sendChatQuery', () => {
       locations: [{ id: 'rectorado', name: 'Rectorado', schedule: 'Lun–Vie' }],
       drawRoute: true,
       destination: { latitude: -12.05, longitude: -77.08 },
+      route: null,
     })
+  })
+
+  it('RF-46.2: pasa route con origen y destino', async () => {
+    backend({ answer: 'x', route: { origin: 'biblioteca-central', destination: 'comedor' }, draw_route: true })
+    expect((await sendChatQuery('x')).route).toEqual({ originId: 'biblioteca-central', destinationId: 'comedor' })
+    backend({ answer: 'x', route: { origin: null, destination: 'comedor' }, draw_route: true })
+    expect((await sendChatQuery('x')).route).toEqual({ originId: null, destinationId: 'comedor' })
+    backend({ answer: 'x' })
+    expect((await sendChatQuery('x')).route).toBeNull()
   })
 
   it('RF-04.15: sin draw_route ni destination usa false y null', async () => {

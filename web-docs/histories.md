@@ -49,6 +49,7 @@
 | HU-43 | Respuestas del asistente mientras se escriben | ✅ Hecha |
 | HU-44 | Tarjetas de todos los lugares que nombra la respuesta | ✅ Hecha |
 | HU-45 | El asistente no rechaza preguntas del campus sin palabras clave | ✅ Hecha |
+| HU-46 | «Cómo llegar» desde el asistente | ⬜ Pendiente |
 
 **Avance: 20 de 35 historias hechas.** HU-22 a HU-35 tienen ID alto para no renumerar. Orden propuesto para los datos: HU-22 → 27 → 28 → 29 → 30 → 31 (lugares) y luego HU-32 → 33 → 34 → 35 (eventos); conviene terminarlos antes de HU-20. Al cerrar una historia hay que actualizar esta tabla y el ✅ de su título más abajo.
 
@@ -67,7 +68,7 @@ Estados: ⬜ pendiente · ✅ hecha
 | Épica | Historias |
 |---|---|
 | Fundación | HU-01 a HU-04 |
-| Asistente | HU-05 a HU-08, HU-42 a HU-45 |
+| Asistente | HU-05 a HU-08, HU-42 a HU-46 |
 | Mapa | HU-09 a HU-12 |
 | Rutas y ubicación | HU-13 a HU-16 |
 | Extras y cierre | HU-17 a HU-20 |
@@ -152,6 +153,13 @@ Estados: ⬜ pendiente · ✅ hecha
 - Fuera de alcance: eventos por fecha («¿qué hay hoy?», HU-34); límite de peticiones (`mejoras-asistente.md`, punto 3); móvil (HU-21).
 - Depende de: HU-05, HU-42 y HU-41 (para medir el efecto).
 - **Aceptación:** «¿dónde puedo almorzar?» se responde con el comedor; «receta de ceviche» y «¿quién ganó el partido de ayer?» siguen declinándose.
+
+### HU-46 · «Cómo llegar» desde el asistente ⬜
+**Como** visitante, **quiero** que al preguntar «¿cómo llego a…?» o «quiero ir desde … hasta …» el asistente me abra la ruta **para** no tener que buscar los lugares otra vez en el planificador.
+- Si la pregunta pide ir a un lugar, su tarjeta suma «Cómo llegar», que abre el diálogo de ruta con el destino (y el origen, si la pregunta lo nombra). Las preguntas *por* un lugar siguen solo con «Ver en el mapa».
+- Fuera del campus, la ruta parte de la puerta más cercana.
+- Depende de: HU-05, HU-13, HU-15, HU-41 (origen `chat` en las estadísticas).
+- **Aceptación:** «¿Cómo llego al comedor?» → «Cómo llegar» abre el diálogo con el comedor como destino; «desde la biblioteca hasta el comedor» → abre con los dos y la ruta calculada.
 
 ---
 

@@ -1,5 +1,6 @@
 import { usePlacesStore } from '../../map/store/usePlacesStore'
 import type { LngLat } from '../../map/constants/campus'
+import type { Place } from '../../map/types'
 import { haversine, type Coord } from './distance'
 import { getCampusGraph, nearestNode, shortestPath, type Graph } from './pathfinder'
 
@@ -20,7 +21,30 @@ export interface PlannedRoute {
 }
 
 export type RouteError = 'same-place' | 'origin-too-far' | 'destination-too-far' | 'no-path'
-export type RouteResult = { ok: true; route: PlannedRoute } | { ok: false; error: RouteError }
+export type RouteResult =
+  /** `fromGate`: «Mi ubicación» quedó fuera del campus y la ruta parte de esa puerta (HU-46). */
+  | { ok: true; route: PlannedRoute; fromGate?: number }
+  | { ok: false; error: RouteError }
+
+/** Las puertas del campus: categoría «puertas» o slug `puerta-N`. */
+const GATE_SLUG = /^puerta-\d+$/
+
+/** La puerta más cercana en línea recta a `coords` (RF-46.11), o `null` si no hay puertas. */
+export function nearestGate(coords: LngLat): Place | null {
+  const { places, categories } = usePlacesStore.getState()
+  const gateCategory = categories.find((c) => c.slug === 'puertas')?.id
+  let best: Place | null = null
+  let bestDistance = Infinity
+  for (const place of places) {
+    if (place.category !== gateCategory && !GATE_SLUG.test(place.slug)) continue
+    const d = haversine(coords, place.coordinates)
+    if (d < bestDistance) {
+      best = place
+      bestDistance = d
+    }
+  }
+  return best
+}
 
 export function pointCoordinates(point: RoutePoint): LngLat | null {
   if (point.kind === 'my-location') return point.coordinates
@@ -45,7 +69,15 @@ export function planRoute(
   if (!from || !to) return { ok: false, error: 'no-path' }
 
   const start = nearestNode(graph, from)
-  if (!start || start.distance > MAX_ACCESS_DISTANCE) return { ok: false, error: 'origin-too-far' }
+  if (!start || start.distance > MAX_ACCESS_DISTANCE) {
+    // Fuera del campus, «Mi ubicación» sale por la puerta más cercana (RF-46.11). Un lugar elegido
+    // como origen que queda lejos sigue dando el aviso (RF-46.14).
+    const gate = origin.kind === 'my-location' ? nearestGate(from) : null
+    if (!gate) return { ok: false, error: 'origin-too-far' }
+    const viaGate = planRoute({ kind: 'place', placeId: gate.id }, destination, graph)
+    if (!viaGate.ok) return viaGate.error === 'same-place' ? viaGate : { ok: false, error: 'origin-too-far' }
+    return { ...viaGate, fromGate: gate.id }
+  }
   const end = nearestNode(graph, to)
   if (!end || end.distance > MAX_ACCESS_DISTANCE) return { ok: false, error: 'destination-too-far' }
 

@@ -16,6 +16,13 @@ export interface ChatTurn {
   text: string
 }
 
+/** Ruta que pide la pregunta (HU-46): ids de lugar como `LocationResult.id` (slugs). */
+export interface ChatRoute {
+  /** Lugar de partida, si la pregunta lo nombra («desde la biblioteca…»). */
+  originId: string | null
+  destinationId: string
+}
+
 /** Respuesta del asistente, ya normalizada a camelCase. */
 export interface ChatResponse {
   answer: string
@@ -23,4 +30,6 @@ export interface ChatResponse {
   /** El backend pide trazar una ruta hacia `destination` (HU-13/14). */
   drawRoute: boolean
   destination: Coordinate | null
+  /** Origen y destino para abrir el planificador desde la tarjeta (HU-46). */
+  route: ChatRoute | null
 }

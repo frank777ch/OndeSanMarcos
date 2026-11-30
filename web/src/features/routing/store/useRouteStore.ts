@@ -24,8 +24,12 @@ interface RouteState {
   cancelHide: () => void
   /** Desde dónde se abrió el diálogo (para las estadísticas, HU-41). */
   source: RouteSource
-  /** Abre el diálogo; `source` dice desde dónde (planificador o ficha del lugar). */
-  openDialog: (destinationId?: number, source?: RouteSource) => void
+  /**
+   * Abre el diálogo; `source` dice desde dónde (planificador, ficha del lugar o chat). Desde el
+   * chat el origen se reemplaza: `originId` si la pregunta lo nombró, «Mi ubicación» si ya hay
+   * permiso, o vacío (HU-46, RF-46.8/46.9).
+   */
+  openDialog: (destinationId?: number, source?: RouteSource, options?: { originId?: number | null }) => void
   closeDialog: () => void
   setOrigin: (point: RoutePoint | null) => void
   setDestination: (point: RoutePoint | null) => void
@@ -55,7 +59,9 @@ export const useRouteStore = create<RouteState>((set, get) => {
     // Un turno al navegador para que el indicador se pinte antes del cálculo.
     setTimeout(() => {
       if (id !== requestId) return
-      set({ status: 'done', result: planRoute(origin, destination) })
+      const result = planRoute(origin, destination)
+      // Fuera del campus la ruta parte de una puerta: el campo de origen la muestra (RF-46.12).
+      set(result.ok && result.fromGate ? { status: 'done', result, origin: result.route.origin } : { status: 'done', result })
     }, 0)
   }
 
@@ -80,9 +86,19 @@ export const useRouteStore = create<RouteState>((set, get) => {
     },
     cancelHide: () => clearTimeout(hideTimer),
 
-    openDialog: (destinationId, source = 'planner') => {
+    openDialog: (destinationId, source = 'planner', options) => {
       set({ open: true, notice: null, source })
       if (destinationId) get().setDestination({ kind: 'place', placeId: destinationId })
+      if (source !== 'chat') return // desde el mapa se conserva el origen elegido (RF-13.6)
+      const originId = options?.originId
+      if (originId) {
+        get().setOrigin({ kind: 'place', placeId: originId })
+      } else if (useLocationStore.getState().permission === 'granted') {
+        void get().chooseMyLocation()
+      } else {
+        // Sin permiso no se pide: el diálogo enfoca el origen vacío (RF-46.9, RF-13.4).
+        get().setOrigin(null)
+      }
     },
     closeDialog: () => set({ open: false }),
 

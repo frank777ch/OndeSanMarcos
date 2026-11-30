@@ -16,7 +16,7 @@ def test_chat_returns_contract_shape():
     response = client.post("/api/chat", json={"query": "horario de la biblioteca"})
     assert response.status_code == 200
     body = response.json()
-    assert set(body.keys()) == {"answer", "locations", "draw_route", "destination"}
+    assert set(body.keys()) == {"answer", "locations", "draw_route", "destination", "route"}
     assert body["locations"][0]["id"] == "biblioteca-central"
     assert body["draw_route"] is False
     assert body["destination"] is None

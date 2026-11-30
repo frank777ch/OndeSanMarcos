@@ -105,7 +105,8 @@ Respuesta:
     { "id": "biblioteca-central", "name": "Biblioteca Central Pedro Zulen", "schedule": "Lun–Sáb 8:00–20:00 · Requiere carné de biblioteca · Tel: 619-7000 anexo 7701" }
   ],
   "draw_route": false,
-  "destination": null
+  "destination": null,
+  "route": null
 }
 ```
 
@@ -337,7 +338,7 @@ Tablas `usage_events` y `chat_logs` (migración V14). Guardan el uso **anónimo*
 
 | Método | Ruta | Body | Respuesta |
 |--------|------|------|-----------|
-| `POST` | `/api/chat` | `{ "query": string, "history"?: ChatTurn[] }` | `{ "answer", "locations": LocationResult[], "draw_route": bool, "destination": Coordinate? }` |
+| `POST` | `/api/chat` | `{ "query": string, "history"?: ChatTurn[] }` | `{ "answer", "locations": LocationResult[], "draw_route": bool, "destination": Coordinate?, "route": { "origin": slug?, "destination": slug }? }` |
 | `POST` | `/api/chat/stream` | igual que `/api/chat` | NDJSON: `{"type":"delta","text"}`…, `{"type":"done","response": <la de /api/chat>}` o `{"type":"error","message"}` |
 | `GET`  | `/health` | — | `{ "status": "ok", ... }` |
 
@@ -388,8 +389,14 @@ ser una pregunta sobre ella.
 
 La conversación no se guarda. El registro de uso guarda la pregunta entendida, si cambió, en
 `chat_logs.understood_query` (V15), enmascarada y con la misma purga a 90 días.
-Para consultas de navegación ("cómo llego a…"), `draw_route` es `true` y
-`destination` trae las coordenadas del lugar (HU-2.3). El **frontend ya consume este
+Para consultas de navegación ("cómo llego a…"), `draw_route` es `true`,
+`destination` trae las coordenadas del destino (HU-2.3) y `route` trae origen y destino como slugs
+(HU-46). El destino es el lugar que va tras «a/al/hasta/hacia/para»; el origen, el que va tras
+«desde/de/del», solo si la pregunta tiene «desde» o también un destino marcado
+(`app/rag/intent.split_route`). Sin esas palabras, el destino es el primer lugar de la pregunta.
+La invitación final dice «Toca "Cómo llegar" para ver la ruta …»: la web abre el planificador con
+ellos. Las rutas que se inician así llegan a las estadísticas como `route_request` con origen `chat`;
+ya no se cuentan desde `chat_logs.draw_route`, que solo dice que se pidió. El **frontend ya consume este
 endpoint por defecto** (apunta al backend de Render; el mock del chat solo se activa
 con `EXPO_PUBLIC_USE_MOCK_CHAT=true`).
 

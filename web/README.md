@@ -62,10 +62,19 @@ La web pública registra el uso con `track()` (`src/lib/usage/track.ts`). Junta 
 - la visita;
 - las fichas de lugar abiertas y su origen;
 - las búsquedas, tras 1 s sin escribir o al elegir un resultado;
-- las rutas calculadas;
+- las rutas calculadas, con su origen: planificador, ficha o chat (HU-46);
 - los eventos que muestra una ficha.
 
 Los errores se descartan sin afectar a la web. No registra nada en las pruebas ni con `VITE_USE_MOCK_CHAT=true`. Para ver el panel con datos en local: `./scripts/dev.sh stats-demo`.
+
+## «Cómo llegar» desde el asistente (HU-46)
+
+Si la pregunta pide ir a un lugar, la respuesta trae `route` y la tarjeta del destino suma «Cómo llegar» (`PlaceLinkCard`). Al tocarlo se va al mapa con el diálogo de ruta abierto (`useRouteStore.openDialog(destino, 'chat', { originId })`):
+- con el origen que nombró la pregunta («desde la biblioteca…»);
+- si no, con «Mi ubicación» cuando el permiso ya está concedido;
+- si no, con el origen vacío y enfocado, sin pedir el permiso.
+
+En todo el planificador, si «Mi ubicación» queda a más de 150 m de los caminos, la ruta parte de la puerta más cercana en línea recta (`nearestGate`: categoría «puertas» o slug `puerta-N`), y el diálogo lo explica.
 
 ## Preguntas sugeridas (HU-06)
 

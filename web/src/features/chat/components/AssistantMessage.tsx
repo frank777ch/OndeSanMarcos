@@ -1,15 +1,17 @@
 import { usePlacesStore } from '@/features/map/store/usePlacesStore'
-import type { LocationResult } from '../types'
+import type { ChatRoute, LocationResult } from '../types'
 import { PlaceLinkCard } from './PlaceLinkCard'
 
 interface AssistantMessageProps {
   text: string
   places: LocationResult[]
+  /** Ruta que pidió la pregunta: solo la tarjeta del destino ofrece «Cómo llegar» (HU-46). */
+  route?: ChatRoute | null
   /** `streaming`: se está escribiendo; `incomplete`: se cortó a mitad (HU-43). */
   state?: 'streaming' | 'incomplete'
 }
 
-export function AssistantMessage({ text, places, state }: AssistantMessageProps) {
+export function AssistantMessage({ text, places, route, state }: AssistantMessageProps) {
   // Un lugar que el mapa no conoce no tiene a dónde llevar (RF-05.18). Se filtra al mostrar, no al
   // recibir la respuesta: si los lugares terminan de cargar después, la tarjeta aparece (RF-28.14).
   const known = usePlacesStore((s) => s.bySlug)
@@ -25,7 +27,10 @@ export function AssistantMessage({ text, places, state }: AssistantMessageProps)
         <ul className="flex flex-col gap-2">
           {visible.map((place) => (
             <li key={place.id}>
-              <PlaceLinkCard place={place} />
+              <PlaceLinkCard
+                place={place}
+                route={route && route.destinationId === place.id ? { originId: route.originId } : undefined}
+              />
             </li>
           ))}
         </ul>

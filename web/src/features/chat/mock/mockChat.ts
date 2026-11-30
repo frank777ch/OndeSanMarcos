@@ -28,6 +28,7 @@ export function buildMockResponse(query: string): ChatResponse {
       locations: [],
       drawRoute: false,
       destination: null,
+      route: null,
     }
   }
 
@@ -41,7 +42,7 @@ export function buildMockResponse(query: string): ChatResponse {
       ? `Claro, te ubico ${matches[0].name}. Toca "Ver en el mapa" para verlo.`
       : `Encontré ${matches.length} lugares relacionados con tu consulta. Toca "Ver en el mapa" en cualquiera para verlo.`
 
-  return { answer, locations, drawRoute: false, destination: null }
+  return { answer, locations, drawRoute: false, destination: null, route: null }
 }
 
 /** Pausa entre palabras de la respuesta simulada, para que también se vea escribirse (HU-43). */

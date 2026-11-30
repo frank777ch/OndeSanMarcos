@@ -79,6 +79,8 @@ def filled(base, test_database_url):
         usage(conn, "event_view", lima(2, 9, 4), event_id=f)
         chat(conn, lima(2, 10), "horario de la biblioteca", "answered", ["biblioteca"])
         chat(conn, lima(3, 10), "¿cómo llego al comedor?", "answered", ["comedor"], route=True)
+        # HU-46: la ruta del chat cuenta cuando se inicia en el planificador, no al preguntar.
+        usage(conn, "route_request", lima(3, 10, 1), place_id=c, origin="chat", origin_kind="place")
         chat(conn, lima(3, 11), "taxi a miraflores", "out_of_scope")
         chat(conn, lima(4, 11), "Taxi a Miraflores", "out_of_scope")
         chat(conn, lima(5, 11), "beca de posgrado", "no_info")
@@ -94,7 +96,7 @@ def test_rf_41_13_resumen_con_periodo_anterior(db, filled):
     assert s["queries"] == {"value": 5, "previous": 1}
     assert s["unanswered_pct"] == {"value": 60.0, "previous": 0.0}
     assert s["unanswered"] == {"no_info": 1, "out_of_scope": 2, "error": 0}
-    assert s["routes"]["value"] == 2  # una de la web y una del asistente
+    assert s["routes"]["value"] == 2  # una desde la ficha y una desde el chat (HU-46)
     assert s["place_views"]["value"] == 3
     assert s["searches_without_results_pct"]["value"] == pytest.approx(66.7)
 
@@ -120,7 +122,7 @@ def test_rf_41_16_a_19_rankings(db, filled):
     b, c = filled["biblioteca"], filled["comedor"]
     assert r["places_viewed"][0] == {"place_id": b, "name": "Biblioteca Central", "count": 2, "by_origin": {"search": 1, "map": 1}}
     assert r["route_destinations"] == [
-        {"place_id": c, "name": "Comedor", "count": 2, "by_origin": {"place_card": 1, "chat": 1}, "by_origin_kind": {"my_location": 1}}
+        {"place_id": c, "name": "Comedor", "count": 2, "by_origin": {"place_card": 1, "chat": 1}, "by_origin_kind": {"my_location": 1, "place": 1}}
     ]
     assert {p["name"]: p["count"] for p in r["assistant_places"]} == {"Biblioteca Central": 1, "Comedor": 1}
     assert r["never_mentioned"] == []  # el lugar oculto no cuenta

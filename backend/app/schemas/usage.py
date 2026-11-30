@@ -36,7 +36,7 @@ class SearchEvent(_Event):
 class RouteRequestEvent(_Event):
     kind: Literal["route_request"]
     place_id: int = Field(..., gt=0, description="Lugar de destino.")
-    origin: Literal["planner", "place_card"]
+    origin: Literal["planner", "place_card", "chat"]  # "chat": abierta desde el asistente (HU-46)
     origin_kind: Literal["my_location", "place"]
 
 

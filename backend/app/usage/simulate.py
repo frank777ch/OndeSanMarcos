@@ -133,7 +133,7 @@ def generate(
                 if rng.random() < 0.25:
                     usage.append({
                         "kind": "route_request", "session_id": session, "occurred_at": tick(2), "place_id": place["id"],
-                        "origin": _weighted(rng, ["place_card", "planner"], [3, 2]),
+                        "origin": _weighted(rng, ["place_card", "planner", "chat"], [3, 2, 1]),
                         "origin_kind": _weighted(rng, ["my_location", "place"], [3, 2]),
                     })
             for _ in range(rng.choice([0, 0, 0, 1, 1, 2, 3])):

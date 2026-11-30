@@ -46,7 +46,7 @@ export function MessageList() {
             m.role === 'user' ? (
               <UserMessage key={m.id} text={m.text} />
             ) : (
-              <AssistantMessage key={m.id} text={m.text} places={m.places} state={m.state} />
+              <AssistantMessage key={m.id} text={m.text} places={m.places} route={m.route} state={m.state} />
             ),
           )}
           {/* «escribiendo…» hasta que llega el primer trozo; desde ahí se ve el mensaje (RF-43.2). */}

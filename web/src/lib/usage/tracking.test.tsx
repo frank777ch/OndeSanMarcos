@@ -144,6 +144,13 @@ describe('RF-41.3: rutas', () => {
     expect(tracked()).toEqual([{ kind: 'route_request', place_id: idOf('fisi'), origin: 'place_card', origin_kind: 'place' }])
   })
 
+  it('RF-46.15: desde el chat, con el origen que nombró la pregunta', async () => {
+    useRouteStore.getState().openDialog(idOf('fisi'), 'chat', { originId: idOf('biblioteca-central') })
+    await vi.advanceTimersByTimeAsync(1)
+    useRouteStore.getState().startRoute()
+    expect(tracked()).toEqual([{ kind: 'route_request', place_id: idOf('fisi'), origin: 'chat', origin_kind: 'place' }])
+  })
+
   it('desde el planificador, con «Mi ubicación»', async () => {
     const s = useRouteStore.getState()
     s.openDialog()

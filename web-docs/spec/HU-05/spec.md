@@ -158,3 +158,4 @@ El diseño parte de la pantalla móvil de la app anterior y se **adapta a escrit
 - 2026-10-23 · Preguntas resueltas. Se retiró RF-05.9 y el escenario 5 (aviso de servidor despertando). Spec aprobada.
 - 2026-10-23 · Implementada.
 - 2026-10-23 · RF-05.24: la barra de scroll va en el borde derecho, no pegada a la columna.
+- 2026-11-30 · HU-46: la invitación de las preguntas de ruta pasa de «Te guío a …: trazo la ruta en el mapa» a «Toca "Cómo llegar" para ver la ruta …».

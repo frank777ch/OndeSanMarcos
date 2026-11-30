@@ -128,3 +128,4 @@ Resueltas el 2026-11-30:
 - 2026-11-30 · Código implementado y probado (backend con integración y web). Pendiente la verificación manual en el navegador (T27).
 - 2026-11-30 · Revisión en el navegador: se corrigieron el padding horizontal, un segundo scroll (los textos `sr-only` estiraban el `main` del layout), los saltos al abrir o cerrar la barra lateral (columnas fijas en los KPIs y SVG que escala mientras se mide) y las etiquetas de cambio partidas en los KPIs. Historia cerrada.
 - 2026-11-30 · RF-41.32 cambia: el despliegue de prueba también puede tener datos simulados con `./scripts/deploy.sh stats-demo`, que pide confirmación. No se hace con una migración porque se aplicaría en todos los entornos y quedaría en la producción real.
+- 2026-11-30 · HU-46: el chat abre el planificador, así que sus rutas se registran como `route_request` con origen `chat`. Ya no se cuentan desde `chat_logs.draw_route` (RF-41.3, 41.17, escenario 3).

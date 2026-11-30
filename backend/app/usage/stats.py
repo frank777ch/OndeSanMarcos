@@ -76,8 +76,7 @@ def _totals(conn: Any, period: Period) -> dict[str, float]:
           count(*) as queries,
           count(*) filter (where outcome = 'no_info') as no_info,
           count(*) filter (where outcome = 'out_of_scope') as out_of_scope,
-          count(*) filter (where outcome = 'error') as error,
-          count(*) filter (where draw_route) as chat_routes
+          count(*) filter (where outcome = 'error') as error
         from chat_logs
         where asked_at >= %(start)s and asked_at < %(end)s
         """,
@@ -88,7 +87,8 @@ def _totals(conn: Any, period: Period) -> dict[str, float]:
         "visits": events["visits"],
         "queries": chats["queries"],
         "unanswered_pct": _pct(unanswered, chats["queries"]),
-        "routes": events["web_routes"] + chats["chat_routes"],
+        # Desde HU-46 el chat abre el planificador: sus rutas llegan como `route_request` («chat»).
+        "routes": events["web_routes"],
         "place_views": events["place_views"],
         "searches_without_results_pct": _pct(events["empty_searches"], events["searches"]),
         "no_info": chats["no_info"],
@@ -126,8 +126,7 @@ def activity(conn: Any, period: Period) -> dict:
           group by 1
         ),
         q as (
-          select (asked_at at time zone '{_TZ}')::date as d, count(*) as n,
-                 count(*) filter (where draw_route) as routes
+          select (asked_at at time zone '{_TZ}')::date as d, count(*) as n
           from chat_logs
           where asked_at >= %(start)s and asked_at < %(end)s
           group by 1
@@ -141,7 +140,7 @@ def activity(conn: Any, period: Period) -> dict:
         select days.d as date,
                coalesce(v.n, 0) as visits,
                coalesce(q.n, 0) as queries,
-               coalesce(r.n, 0) + coalesce(q.routes, 0) as routes
+               coalesce(r.n, 0) as routes
         from days
         left join v on v.d = days.d
         left join q on q.d = days.d
@@ -227,17 +226,6 @@ def rankings(conn: Any, period: Period) -> dict:
         params,
     ).fetchall():
         _add(routes, row["id"], row["name"], row["n"], by_origin=row["origin"], by_origin_kind=row["origin_kind"])
-    # Rutas del asistente: el destino es el primer lugar de la respuesta.
-    for row in conn.execute(
-        """
-        select p.id, p.name, count(*) as n
-        from chat_logs c join places p on p.slug = c.place_slugs[1]
-        where c.draw_route and c.asked_at >= %(start)s and c.asked_at < %(end)s
-        group by p.id, p.name
-        """,
-        params,
-    ).fetchall():
-        _add(routes, row["id"], row["name"], row["n"], by_origin="chat")
 
     mentioned: dict[int, dict] = {}
     for row in conn.execute(

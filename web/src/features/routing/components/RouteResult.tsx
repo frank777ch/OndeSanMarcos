@@ -42,6 +42,11 @@ export function RouteResult() {
   const { route } = result
   return (
     <div role="status" className="mt-4 rounded-md bg-primary-soft px-4 py-3">
+      {result.fromGate !== undefined && (
+        <p className="mb-2 text-sm">
+          Estás fuera del campus. La ruta empieza en la {pointLabel(route.origin)}, la más cercana a ti.
+        </p>
+      )}
       <p className="text-2xl font-bold">{formatDistance(route.distance)}</p>
       <p className="text-sm text-muted">
         {pointLabel(route.origin)} → {pointLabel(route.destination)}

@@ -23,6 +23,7 @@ const reply = (over: Partial<ChatResponse> = {}): ChatResponse => ({
   locations: [],
   drawRoute: false,
   destination: null,
+  route: null,
   ...over,
 })
 
@@ -54,6 +55,13 @@ describe('useChatStore', () => {
       { role: 'assistant', text: 'Está en la Av. Amézaga', places: [] },
     ])
     expect(status).toBe('idle')
+  })
+
+  it('RF-46.10: la respuesta guarda su ruta', async () => {
+    const route = { originId: null, destinationId: 'comedor-universitario' }
+    sendChatQuery.mockResolvedValue(reply({ answer: 'Ruta', drawRoute: true, route }))
+    await act(() => useChatStore.getState().send('¿Cómo llego al comedor?'))
+    expect(useChatStore.getState().messages[1]).toMatchObject({ role: 'assistant', route })
   })
 
   it('RF-05.1: mientras espera, el mensaje del usuario ya está y el estado es sending', async () => {

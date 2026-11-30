@@ -69,4 +69,24 @@ describe('AssistantMessage', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
+
+  it('RF-46.6, 46.10: solo la tarjeta del destino lleva «Cómo llegar»', () => {
+    renderMessage({
+      text: 'Ruta',
+      places: [
+        { id: 'fisi', name: 'FISI' },
+        { id: 'biblioteca-central', name: 'Biblioteca Central Pedro Zulen' },
+      ],
+      route: { originId: 'biblioteca-central', destinationId: 'fisi' },
+    })
+    const items = screen.getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Cómo llegar')
+    expect(items[1]).not.toHaveTextContent('Cómo llegar')
+  })
+
+  it('RF-46.1: sin ruta ninguna tarjeta lleva «Cómo llegar»', () => {
+    renderMessage({ text: 'x', places: [{ id: 'fisi', name: 'FISI' }], route: null })
+    expect(screen.queryByText('Cómo llegar')).not.toBeInTheDocument()
+  })
 })
+

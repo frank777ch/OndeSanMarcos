@@ -1,7 +1,8 @@
 import { idOf, seedPlaces } from '@/test/fixtures/places'
 import { haversine } from './distance'
 import { buildGraph, getCampusGraph, nearestNode, shortestPath } from './pathfinder'
-import { MAX_ACCESS_DISTANCE, planRoute, pointCoordinates, pointLabel, type RoutePoint } from './planRoute'
+import { MAX_ACCESS_DISTANCE, nearestGate, planRoute, pointCoordinates, pointLabel, type RoutePoint } from './planRoute'
+import { usePlacesStore } from '../../map/store/usePlacesStore'
 
 const place = (slug: string): RoutePoint => ({ kind: 'place', placeId: slug === 'no-existe' ? 999999 : idOf(slug) })
 const at = (coordinates: [number, number]): RoutePoint => ({ kind: 'my-location', coordinates })
@@ -102,4 +103,36 @@ describe.skipIf(seedPlacesData === null)('datos reales del campus (semilla de la
     const aisladas = places.filter((p) => !shortestPath(g, root, nearestNode(g, p.coordinates)!.id))
     expect(aisladas.map((p) => p.name)).toEqual([])
   })
+
+  describe('salida por la puerta (HU-46)', () => {
+    const far: [number, number] = [-77.03, -12.0] // ≈ 5 km del campus
+
+    it('RF-46.11: la puerta más cercana en línea recta', () => {
+      expect(nearestGate([-77.0801, -12.0572])?.slug).toBe('puerta-3')
+      expect(nearestGate([-77.0858, -12.0611])?.slug).toBe('puerta-1')
+    })
+
+    it('RF-46.11: «Mi ubicación» lejos sale por la puerta más cercana', () => {
+      const r = planRoute(at(far), place('fisi'))
+      expect(r.ok).toBe(true)
+      if (!r.ok) return
+      const gate = nearestGate(far)!
+      expect(r.fromGate).toBe(gate.id)
+      expect(r.route.origin).toEqual({ kind: 'place', placeId: gate.id })
+      expect(r.route.path[0]).toEqual(gate.coordinates)
+    })
+
+    it('RF-46.14: un lugar lejos o un destino lejos dan el aviso de siempre', () => {
+      const lejos = { ...usePlacesStore.getState().byId[idOf('fisi')], id: 999, slug: 'lejos', coordinates: far }
+      seedPlaces([...usePlacesStore.getState().places, lejos])
+      expect(planRoute({ kind: 'place', placeId: 999 }, place('fisi'))).toEqual({ ok: false, error: 'origin-too-far' })
+      expect(planRoute(place('fisi'), at(far))).toEqual({ ok: false, error: 'destination-too-far' })
+    })
+
+    it('RF-46.14: sin puertas cargadas, el aviso de siempre', () => {
+      seedPlaces(usePlacesStore.getState().places.filter((p) => !p.slug.startsWith('puerta-')), [])
+      expect(planRoute(at(far), place('fisi'))).toEqual({ ok: false, error: 'origin-too-far' })
+    })
+  })
 })
+

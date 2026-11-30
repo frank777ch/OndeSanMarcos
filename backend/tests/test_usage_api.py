@@ -36,6 +36,7 @@ VALID = [
     {"kind": "place_view", "place_id": 3, "origin": "search"},
     {"kind": "search", "query": "Biblioteca", "result_count": 2, "place_id": 3},
     {"kind": "route_request", "place_id": 3, "origin": "planner", "origin_kind": "my_location"},
+    {"kind": "route_request", "place_id": 3, "origin": "chat", "origin_kind": "place"},  # HU-46
     {"kind": "event_view", "event_id": 9},
 ]
 
@@ -56,7 +57,7 @@ def test_rf_41_7_acepta_los_tipos_validos(client, store):
         {"kind": "place_view", "place_id": 3, "origin": "telepatía"},
         {"kind": "place_view", "origin": "map"},
         {"kind": "search", "query": "", "result_count": 0},
-        {"kind": "route_request", "place_id": 3, "origin": "chat", "origin_kind": "place"},
+        {"kind": "route_request", "place_id": 3, "origin": "mapa", "origin_kind": "place"},
     ],
 )
 def test_rf_41_7_rechaza_tipos_o_campos_desconocidos(client, store, event):

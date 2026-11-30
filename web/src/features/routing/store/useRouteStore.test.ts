@@ -237,4 +237,57 @@ describe('routeHover', () => {
     expect(useRouteStore.getState().routeHover).toBeNull()
     vi.useRealTimers()
   })
+
+  describe('desde el chat (HU-46)', () => {
+    const position = { coordinates: [-77.0827, -12.0565] as [number, number], accuracy: 10 }
+    const locate = vi.fn()
+
+    beforeEach(() => {
+      seedPlaces()
+      vi.useFakeTimers()
+      reset()
+      locate.mockReset()
+      locate.mockResolvedValue(position)
+      useLocationStore.setState({ permission: 'granted', position: null, locating: false, locate })
+      // Un origen elegido antes en el mapa: desde el chat se reemplaza.
+      useRouteStore.setState({ origin: place('derecho') })
+    })
+
+    afterEach(() => vi.useRealTimers())
+
+    it('RF-46.8: con origen en la pregunta abre con origen y destino y calcula', async () => {
+      useRouteStore.getState().openDialog(idOf('fisi'), 'chat', { originId: idOf('biblioteca-central') })
+      const s = useRouteStore.getState()
+      expect(s.open).toBe(true)
+      expect(s.source).toBe('chat')
+      expect(s.origin).toEqual(place('biblioteca-central'))
+      expect(s.destination).toEqual(place('fisi'))
+      await flush()
+      expect(useRouteStore.getState().result?.ok).toBe(true)
+      expect(locate).not.toHaveBeenCalled()
+    })
+
+    it('RF-46.9: sin origen y con permiso usa «Mi ubicación»', async () => {
+      useRouteStore.getState().openDialog(idOf('fisi'), 'chat')
+      await vi.waitFor(() => expect(useRouteStore.getState().origin?.kind).toBe('my-location'))
+      expect(locate).toHaveBeenCalledOnce()
+    })
+
+    it.each(['prompt', 'denied', 'unknown'] as const)(
+      'RF-46.9: sin permiso (%s) deja el origen vacío y no lo pide',
+      (permission) => {
+        useLocationStore.setState({ permission })
+        useRouteStore.getState().openDialog(idOf('fisi'), 'chat', { originId: null })
+        expect(useRouteStore.getState().origin).toBeNull()
+        expect(useRouteStore.getState().notice).toBeNull()
+        expect(locate).not.toHaveBeenCalled()
+      },
+    )
+
+    it('RF-13.6: desde el mapa el origen elegido se conserva', () => {
+      useRouteStore.getState().openDialog(idOf('fisi'), 'place_card')
+      expect(useRouteStore.getState().origin).toEqual(place('derecho'))
+    })
+  })
 })
+

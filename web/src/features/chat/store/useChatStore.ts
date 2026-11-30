@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { ApiError } from '@/services/api/client'
 import { sendChatQuery, StreamCutError } from '@/services/api/chatApi'
-import type { ChatTurn, LocationResult } from '../types'
+import type { ChatRoute, ChatTurn, LocationResult } from '../types'
 import { normalizeQuery } from '../utils/query'
 
 export type ChatMessage =
@@ -11,6 +11,8 @@ export type ChatMessage =
       role: 'assistant'
       text: string
       places: LocationResult[]
+      /** Ruta que pidió la pregunta: la tarjeta del destino ofrece «Cómo llegar» (HU-46). */
+      route?: ChatRoute | null
       /**
        * `streaming`: se está escribiendo; `incomplete`: se cortó a mitad (HU-43). Sin valor, la
        * respuesta está completa.
@@ -147,6 +149,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         // Se guardan todos; `AssistantMessage` omite al mostrar los que el mapa no conoce (RF-05.18, RF-28.14).
         // Llegan al terminar (RF-43.3).
         places: response.locations,
+        ...(response.route ? { route: response.route } : {}),
       }
       set((s) => ({
         messages: writing ? s.messages.map((m) => (m.id === writing ? message : m)) : [...s.messages, message],

@@ -9,7 +9,8 @@ import { Config } from '@/config'
 import { sendUsage, type UsageBatch } from '@/services/api/usageApi'
 
 export type PlaceViewSource = 'map' | 'search' | 'chat' | 'other'
-export type RouteSource = 'planner' | 'place_card'
+/** Desde dónde se abrió el planificador; `chat`: «Cómo llegar» del asistente (HU-46). */
+export type RouteSource = 'planner' | 'place_card' | 'chat'
 
 export type UsageEvent =
   | { kind: 'visit' }
