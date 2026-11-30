@@ -15,7 +15,7 @@ Revisión del asistente RAG (`backend/app/rag/` y `web/src/features/chat/`) hech
 | 7 | Eventos por fecha («¿qué hay hoy?») | Falla hoy | Medio | Medio | HU-34 | ⬜ Pendiente |
 | 8 | 👍/👎 en cada respuesta | Experiencia | Medio | Bajo | Nueva (quedó fuera de HU-41) | ⬜ Pendiente |
 | 9 | Caché de respuestas | Costo | Bajo | Bajo | Nueva | ⬜ Pendiente |
-| 10 | Más de un lugar por respuesta | Calidad | Bajo | Bajo | Nueva | ⬜ Pendiente |
+| 10 | Más de un lugar por respuesta | Calidad | Bajo | Bajo | HU-44 | ✅ Hecha |
 
 Estados: ⬜ pendiente · 🚧 en curso · ✅ hecha. Al cerrar una historia se actualiza aquí.
 
@@ -138,6 +138,8 @@ Preguntas idénticas y frecuentes («horario de la biblioteca») generan cada ve
 **Ojo con los eventos:** la respuesta depende del día. La caché se invalida al cambiar la fecha o cuando la respuesta usó fragmentos con `expires_at`.
 
 ### 10. Más de un lugar por respuesta
+
+> ✅ Hecha en HU-44 (`spec/HU-44/`). Cambia el enfoque: los lugares se sacan del texto de la respuesta.
 
 `RAGEngine._detect_places` devuelve los lugares que nombra la pregunta más **solo** el del primer fragmento recuperado. Es una decisión a propósito (evita tarjetas de lugares mencionados de pasada). Pero «¿dónde hay comedores?» muestra una sola tarjeta aunque haya varios.
 

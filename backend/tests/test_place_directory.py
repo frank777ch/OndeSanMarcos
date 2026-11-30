@@ -91,3 +91,41 @@ def test_la_semilla_alimenta_el_modo_de_prueba():
     directory = seed_directory()
     assert "biblioteca-central" in directory.published_slugs()
     assert [p.id for p in directory.find("horario de la biblioteca")][:1] == ["biblioteca-central"]
+
+
+# --- HU-44: lugares que nombra un texto ---------------------------------------------------------
+
+CIVIL = [
+    row("fic", "Facultad de Ingeniería Civil", ["facultad de ingenieria civil", "civil", "fic"]),
+    row("cafe-civil", "Cafetería de la Facultad de Ingeniería Civil", ["cafeteria de la facultad de ingenieria civil", "civil"]),
+    row("comedor", "Comedor Universitario", ["comedor"]),
+]
+
+
+def _ids(groups):
+    return [[p.id for p in group] for group in groups]
+
+
+def test_rf_44_1_menciones_en_orden_de_aparicion():
+    directory = PlaceDirectory(lambda: CIVIL)
+    text = "Almuerza en el Comedor Universitario o cerca de la Facultad de Ingeniería Civil."
+    assert _ids(directory.mentions(text)) == [["comedor"], ["fic"]]
+
+
+def test_rf_44_4_gana_la_mencion_mas_larga():
+    directory = PlaceDirectory(lambda: CIVIL)
+    assert _ids(directory.mentions("Ve a la Cafetería de la Facultad de Ingeniería Civil.")) == [["cafe-civil"]]
+
+
+def test_rf_44_5_una_palabra_compartida_da_varios_candidatos():
+    directory = PlaceDirectory(lambda: CIVIL)
+    assert _ids(directory.mentions("Está por civil.")) == [["fic", "cafe-civil"]]
+
+
+def test_rf_44_1_cada_aparicion_cuenta_y_solo_palabras_completas():
+    directory = PlaceDirectory(lambda: CIVIL)
+    assert _ids(directory.mentions("El comedor y otra vez el comedor; no los comedores.")) == [["comedor"], ["comedor"]]
+
+
+def test_rf_44_6_solo_lugares_publicados():
+    assert PlaceDirectory(lambda: []).mentions("el Comedor Universitario") == []

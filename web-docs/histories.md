@@ -47,6 +47,7 @@
 | HU-41 | Panel de estadísticas de uso | ✅ Hecha |
 | HU-42 | El asistente entiende preguntas de seguimiento | ✅ Hecha |
 | HU-43 | Respuestas del asistente mientras se escriben | ✅ Hecha |
+| HU-44 | Tarjetas de todos los lugares que nombra la respuesta | ✅ Hecha |
 
 **Avance: 20 de 35 historias hechas.** HU-22 a HU-35 tienen ID alto para no renumerar. Orden propuesto para los datos: HU-22 → 27 → 28 → 29 → 30 → 31 (lugares) y luego HU-32 → 33 → 34 → 35 (eventos); conviene terminarlos antes de HU-20. Al cerrar una historia hay que actualizar esta tabla y el ✅ de su título más abajo.
 
@@ -65,7 +66,7 @@ Estados: ⬜ pendiente · ✅ hecha
 | Épica | Historias |
 |---|---|
 | Fundación | HU-01 a HU-04 |
-| Asistente | HU-05 a HU-08, HU-42, HU-43 |
+| Asistente | HU-05 a HU-08, HU-42 a HU-44 |
 | Mapa | HU-09 a HU-12 |
 | Rutas y ubicación | HU-13 a HU-16 |
 | Extras y cierre | HU-17 a HU-20 |
@@ -136,6 +137,13 @@ Estados: ⬜ pendiente · ✅ hecha
 - Fuera de alcance: botón para detener la respuesta; móvil (HU-21).
 - Depende de: HU-05 y HU-42.
 - **Aceptación:** con el proveedor real, el primer texto aparece antes de que la respuesta esté completa; al terminar se ven las tarjetas de lugar; una respuesta cortada muestra el texto parcial y «Reintentar».
+
+### HU-44 · Tarjetas de todos los lugares que nombra la respuesta ✅
+**Como** visitante, **quiero** ver una tarjeta por cada lugar que el asistente nombra en su respuesta **para** ubicar en el mapa todos los que me menciona, no solo uno.
+- Los lugares se sacan del texto que redacta el asistente, además de los que nombra la pregunta; sin duplicados, en el orden en que aparecen y con un máximo por respuesta.
+- Fuera de alcance: lugares que la respuesta menciona sin nombrarlos («el comedor de al lado»); móvil (HU-21).
+- Depende de: HU-05, HU-29 y HU-43.
+- **Aceptación:** una respuesta que nombra la Biblioteca Central y el Comedor Universitario muestra las dos tarjetas; los mensajes fijos («No tengo esa información… como el Rectorado») no muestran tarjetas.
 
 ---
 

@@ -31,6 +31,9 @@ from app.schemas.chat import ChatResponse, Coordinate, LocationResult
 
 Outcome = Literal["answered", "no_info", "out_of_scope"]
 
+# Tarjetas de lugar por respuesta, como mucho (RF-44.8).
+MAX_PLACES = 6
+
 NO_INFO_MESSAGE = (
     "No tengo esa información oficial sobre el campus. Puedes preguntarme por "
     "lugares como el Rectorado, la Biblioteca Central o el Comedor Universitario."
@@ -56,6 +59,10 @@ class Prepared:
     history: Sequence[Turn]
     contexts: list[str] = field(default_factory=list)
     places: list[CampusPlace] = field(default_factory=list)
+    """Lugares de la consulta: `question_places` y luego `top_place`."""
+    question_places: list[CampusPlace] = field(default_factory=list)
+    top_place: CampusPlace | None = None
+    """El lugar del documento más relevante, si la consulta no lo nombra."""
     draw_route: bool = False
     early: EngineAnswer | None = None
 
@@ -121,7 +128,8 @@ class RAGEngine:
             if c.score >= self._score_threshold
             and (c.document.place_id is None or c.document.place_id in published)
         ]
-        places = self._detect_places(query, relevant)
+        question_places, top_place = self._detect_places(query, relevant)
+        places = [*question_places, *([top_place] if top_place else [])]
 
         if not relevant and not places:
             return early(ChatResponse(answer=NO_INFO_MESSAGE, locations=[]), "no_info")
@@ -132,6 +140,8 @@ class RAGEngine:
             history,
             contexts=[chunk.document.text for chunk in relevant],
             places=places,
+            question_places=question_places,
+            top_place=top_place,
             draw_route=bool(places) and wants_route(query),
         )
         if not prepared.contexts:
@@ -141,8 +151,10 @@ class RAGEngine:
 
     def finish(self, prepared: Prepared, body: str) -> EngineAnswer:
         """La respuesta final a partir del texto del LLM: invitación al mapa, lugares y ruta."""
-        places, draw_route = prepared.places, prepared.draw_route
-        answer_text = self._compose(body.strip(), places, draw_route)
+        body = body.strip()
+        places, draw_route = self._answer_places(prepared, body), prepared.draw_route
+        # La ruta va, como siempre, al primer lugar de la consulta; `_answer_places` lo pone primero.
+        answer_text = self._compose(body, places, draw_route)
 
         locations = [
             LocationResult(id=place.id, name=place.name, schedule=place.schedule or None)
@@ -169,33 +181,51 @@ class RAGEngine:
 
     def _detect_places(
         self, query: str, chunks: list[RetrievedChunk]
-    ) -> list[CampusPlace]:
-        """Lugares relevantes: nombrados en la consulta + el más recuperado.
+    ) -> tuple[list[CampusPlace], CampusPlace | None]:
+        """Lugares de la consulta: los que nombra y el del documento más relevante.
 
         `chunks` viene ordenado por puntaje descendente. Señal fuerte: lugares que
-        la consulta nombra por palabra clave (`find_places`). Señal de
-        recuperación: **solo** el lugar del documento más relevante (`chunks[0]`).
-        Se evita un umbral relativo porque no discrimina con embeddings densos (las
-        similitudes quedan altas y comprimidas); tomar únicamente el mejor documento
-        es fiable en cualquier escala y no arrastra menciones incidentales.
+        la consulta nombra por palabra clave (`find`). Señal de recuperación:
+        **solo** el lugar del documento más relevante (`chunks[0]`). Se evita un
+        umbral relativo porque no discrimina con embeddings densos (las
+        similitudes quedan altas y comprimidas). Los lugares que nombra la
+        respuesta se suman al redactar (`finish`, HU-44).
         """
+        named = self._places.find(query)
+        top: CampusPlace | None = None
+        if chunks and chunks[0].document.place_id:
+            candidate = self._places.get(chunks[0].document.place_id)
+            if candidate is not None and candidate not in named:
+                top = candidate
+        return named, top
+
+    def _answer_places(self, prepared: Prepared, body: str) -> list[CampusPlace]:
+        """Tarjetas de la respuesta (HU-44).
+
+        Orden: el destino de la ruta, los lugares de la pregunta, los que nombra el texto del LLM
+        (en orden de aparición) y el del mejor documento. Sin repetir y como mucho `MAX_PLACES`.
+        Una mención ambigua cuenta solo si uno de sus lugares ya estaba por la pregunta o la
+        búsqueda (RF-44.5). Solo se lee `body`: ni los mensajes fijos ni la invitación final
+        (RF-44.7).
+        """
+        known = [*prepared.question_places, *([prepared.top_place] if prepared.top_place else [])]
         ordered: list[CampusPlace] = []
-        seen: set[str] = set()
+        if prepared.draw_route and prepared.places:
+            ordered.append(prepared.places[0])
+        ordered.extend(prepared.question_places)
+        for candidates in self._places.mentions(body) if body else []:
+            if len(candidates) == 1:
+                ordered.append(candidates[0])
+            else:
+                ordered.extend(c for c in candidates if c in known)
+        if prepared.top_place:
+            ordered.append(prepared.top_place)
 
-        for place in self._places.find(query):
-            if place.id not in seen:
-                ordered.append(place)
-                seen.add(place.id)
-
-        if chunks:
-            place_id = chunks[0].document.place_id
-            if place_id and place_id not in seen:
-                place = self._places.get(place_id)
-                if place is not None:
-                    ordered.append(place)
-                    seen.add(place_id)
-
-        return ordered
+        unique: list[CampusPlace] = []
+        for place in ordered:
+            if place not in unique:
+                unique.append(place)
+        return unique[:MAX_PLACES]
 
     def _compose(
         self, body: str, places: list[CampusPlace], draw_route: bool = False

@@ -130,6 +130,37 @@ class PlaceDirectory:
         found.sort(key=lambda pair: -pair[0])  # estable
         return [place for _, place in found]
 
+    def mentions(self, text: str) -> list[list[CampusPlace]]:
+        """Lugares que nombra un texto, una entrada por mención y en orden de aparición (HU-44).
+
+        Cada mención es una palabra clave como palabra completa. Si dos menciones se solapan gana la
+        más larga: «cafetería de la facultad de ingeniería civil» es la cafetería, no también la
+        facultad (RF-44.4). Una entrada con varios lugares es una mención ambigua: una palabra clave
+        que comparten (RF-44.5).
+        """
+        normalized = normalize(text)
+        spans: list[tuple[int, int, CampusPlace]] = []
+        for place in self._all().values():
+            for keyword in {normalize(k) for k in place.keywords if k.strip()}:
+                pattern = rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])"
+                spans.extend((m.start(), m.end(), place) for m in re.finditer(pattern, normalized))
+
+        # El tramo más largo primero; a igual largo, el que empieza antes.
+        spans.sort(key=lambda span: (span[0] - span[1], span[0]))
+        taken: list[tuple[int, int]] = []
+        groups: dict[tuple[int, int], list[CampusPlace]] = {}
+        for start, end, place in spans:
+            key = (start, end)
+            if key in groups:
+                if place not in groups[key]:
+                    groups[key].append(place)  # misma palabra en el mismo tramo: candidato más
+                continue
+            if any(start < t_end and t_start < end for t_start, t_end in taken):
+                continue
+            taken.append(key)
+            groups[key] = [place]
+        return [groups[key] for key in sorted(groups)]
+
     def get(self, slug: str) -> CampusPlace | None:
         return self._all().get(slug)
 

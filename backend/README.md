@@ -56,7 +56,8 @@ flowchart LR
     g -->|Sí| r["Retriever<br/>pgvector (Postgres)<br/>+ embeddings Gemini"]
     r --> p["Detección de lugares<br/>(keywords + mejor doc)"]
     p --> l["LLM Gemini<br/>respuesta anclada"]
-    l --> resp["{ answer, locations,<br/>draw_route, destination }"]
+    l --> m["Lugares que nombra<br/>la respuesta (HU-44)"]
+    m --> resp["{ answer, locations,<br/>draw_route, destination }"]
 ```
 
 > Sin `DATABASE_URL`, el `Retriever` local (bag-of-words) sustituye al paso
@@ -342,6 +343,14 @@ Tablas `usage_events` y `chat_logs` (migración V14). Guardan el uso **anónimo*
 
 `LocationResult = { id, name, schedule? }` · `Coordinate = { latitude, longitude }` ·
 `ChatTurn = { role: "user" | "assistant", text }`.
+
+**Tarjetas de lugar (HU-44).** `locations` lleva, en este orden y sin repetir, hasta 6 lugares:
+1. el destino de la ruta, si la hay;
+2. los lugares que nombra la pregunta;
+3. los que nombra el texto redactado por el LLM, en el orden en que aparecen (`PlaceDirectory.mentions`);
+4. el lugar del fragmento más relevante.
+
+Si dos menciones se solapan gana la más larga: «Cafetería de la Facultad de Ingeniería Civil» es solo la cafetería. Una palabra clave que comparten varios lugares («FII») no añade tarjeta, salvo que la pregunta o la búsqueda ya apunten a uno de ellos. Los mensajes fijos y la invitación final no se leen. Si una palabra clave común da tarjetas que sobran, se quita del lugar en el panel de administración.
 
 **Respuesta por partes (HU-43).** `POST /api/chat/stream` recibe el mismo cuerpo, con los mismos
 límites, y responde una línea JSON por evento (`application/x-ndjson`): un `delta` por cada trozo

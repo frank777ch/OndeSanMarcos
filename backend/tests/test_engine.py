@@ -185,3 +185,118 @@ def test_rf_42_11_como_llego_de_seguimiento_traza_la_ruta():
     result = _engine([RECTORADO, BIBLIOTECA]).answer_with_outcome("¿Y cómo llego?", conversacion)
     assert result.response.draw_route is True
     assert [loc.id for loc in result.response.locations] == ["rectorado"]
+
+
+# --- HU-44: tarjetas de todos los lugares que nombra la respuesta ------------------------------
+
+from app.rag.engine import MAX_PLACES  # noqa: E402
+
+LUGARES_44 = [
+    _lugar("comedor", "Comedor Universitario", ["comedor universitario", "comedor"]),
+    _lugar("cafe-letras", "Cafetería de Letras", ["cafeteria de letras"]),
+    _lugar("rectorado", "Rectorado", ["rectorado"]),
+    _lugar("biblioteca-central", "Biblioteca Central", ["biblioteca central"]),
+    _lugar("fic", "Facultad de Ingeniería Civil", ["facultad de ingenieria civil"]),
+    _lugar("cafe-civil", "Cafetería de la Facultad de Ingeniería Civil", ["cafeteria de la facultad de ingenieria civil"]),
+    _lugar("fii", "Facultad de Ingeniería Industrial", ["facultad de ingenieria industrial", "fii"]),
+    _lugar("cafe-fii", "Cafetería de Ingeniería Industrial", ["cafeteria de ingenieria industrial", "fii"]),
+]
+
+
+class _WritesLLM(TemplateLLM):
+    """Redacta siempre el mismo texto."""
+
+    def __init__(self, body):
+        self.body = body
+
+    def generate(self, query, contexts, history=()):
+        return self.body
+
+    def generate_stream(self, query, contexts, history=()):
+        yield self.body
+
+
+def _engine_44(body, chunks=None, places=LUGARES_44):
+    chunks = chunks if chunks is not None else [
+        RetrievedChunk(document=Document(id="doc", title="Campus", text="Datos del campus."), score=0.9)
+    ]
+    return RAGEngine(_FixedRetriever(chunks), _WritesLLM(body), places=PlaceDirectory(lambda: places))
+
+
+def _ids44(result):
+    return [loc.id for loc in result.locations]
+
+
+def test_rf_44_1_rf_44_9_dos_lugares_en_la_respuesta():
+    result = _engine_44("Puedes almorzar en el Comedor Universitario o en la Cafetería de Letras.").answer(
+        "¿dónde puedo almorzar en el campus?"
+    )
+    assert _ids44(result) == ["comedor", "cafe-letras"]
+    assert 'en cualquiera para ubicarlo' in result.answer
+
+
+def test_rf_44_2_la_pregunta_y_la_ruta_van_primero():
+    result = _engine_44("El Rectorado está frente a la Biblioteca Central.").answer("¿cómo llego al rectorado?")
+    assert _ids44(result) == ["rectorado", "biblioteca-central"]
+    assert result.draw_route is True
+    assert "Te guío a Rectorado" in result.answer
+
+
+def test_rf_44_2_el_lugar_del_mejor_documento_va_al_final():
+    chunk = RetrievedChunk(
+        document=Document(id="place-rectorado", title="Rectorado", text="Sede del gobierno.", place_id="rectorado"),
+        score=0.9,
+    )
+    result = _engine_44("Queda junto a la Biblioteca Central.", [chunk]).answer("sede del gobierno universitario")
+    assert _ids44(result) == ["biblioteca-central", "rectorado"]
+
+
+def test_rf_44_3_sin_repetidos():
+    result = _engine_44("El Rectorado abre a las 8. El Rectorado cierra a las 16.").answer("horario del rectorado")
+    assert _ids44(result) == ["rectorado"]
+
+
+def test_rf_44_4_la_mencion_mas_larga():
+    result = _engine_44("Ve a la Cafetería de la Facultad de Ingeniería Civil.").answer("¿dónde tomo un café en la universidad?")
+    assert _ids44(result) == ["cafe-civil"]
+
+
+def test_rf_44_5_sigla_ambigua_sin_pista_no_añade():
+    result = _engine_44("Está en la FII, segundo piso.").answer("¿dónde está el laboratorio de la universidad?")
+    assert _ids44(result) == []
+
+
+def test_rf_44_5_sigla_ambigua_cuenta_si_la_pregunta_ya_apunta_a_uno():
+    result = _engine_44("La FII queda junto a la FII nueva.").answer("¿dónde queda la facultad de ingeniería industrial?")
+    assert _ids44(result) == ["fii"]
+
+
+def test_rf_44_6_un_lugar_no_publicado_no_da_tarjeta():
+    publicados = [p for p in LUGARES_44 if p["slug"] != "cafe-letras"]
+    result = _engine_44("Prueba en la Cafetería de Letras.", places=publicados).answer("¿dónde tomo un café en la universidad?")
+    assert _ids44(result) == []
+
+
+def test_rf_44_7_mensajes_fijos_sin_tarjetas():
+    sin_info = _engine_44("x", chunks=[]).answer("cómo contacto al decanato")
+    assert sin_info.answer == NO_INFO_MESSAGE and sin_info.locations == []
+    fuera = _engine_44("x").answer("receta de ceviche")
+    assert fuera.locations == []
+
+
+def test_rf_44_8_como_mucho_seis():
+    texto = (
+        "Comedor Universitario, Cafetería de Letras, Rectorado, Biblioteca Central, "
+        "Facultad de Ingeniería Civil, Cafetería de la Facultad de Ingeniería Civil, "
+        "Facultad de Ingeniería Industrial y Cafetería de Ingeniería Industrial."
+    )
+    result = _engine_44(texto).answer("lugares de la universidad")
+    assert MAX_PLACES == 6
+    assert _ids44(result) == ["comedor", "cafe-letras", "rectorado", "biblioteca-central", "fic", "cafe-civil"]
+
+
+def test_rf_44_11_por_partes_trae_los_mismos_lugares():
+    engine = _engine_44("Puedes almorzar en el Comedor Universitario o en la Cafetería de Letras.")
+    prepared = engine.prepare("¿dónde puedo almorzar en el campus?")
+    result = engine.finish(prepared, "".join(engine.generate_stream(prepared)))
+    assert _ids44(result.response) == ["comedor", "cafe-letras"]

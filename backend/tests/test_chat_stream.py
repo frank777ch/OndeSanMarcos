@@ -136,3 +136,15 @@ def test_rf_43_14_un_corte_del_llm_da_evento_error_y_se_registra(store):
     assert events[-1]["message"] == "La respuesta se cortó. Inténtalo de nuevo."
     assert "Gemini" not in response.text  # sin detalle técnico
     assert store.chats[-1]["outcome"] == "error"
+
+
+def test_rf_44_10_rf_44_11_done_y_registro_con_todos_los_lugares(store):
+    comedor = {**BIBLIOTECA, "slug": "comedor", "name": "Comedor Universitario", "keywords": ["comedor universitario"]}
+    app = create_app()
+    llm = ChunkedLLM(["La Biblioteca Central ", "queda junto al Comedor Universitario."])
+    engine = RAGEngine(_Retriever(), llm, places=PlaceDirectory(lambda: [BIBLIOTECA, comedor]))
+    app.dependency_overrides[get_engine] = lambda: engine
+    app.dependency_overrides[get_recorder] = lambda: UsageRecorder(lambda: store)
+    events = _events(TestClient(app).post("/api/chat/stream", json={"query": "¿dónde queda la biblioteca central?"}))
+    assert [loc["id"] for loc in events[-1]["response"]["locations"]] == ["biblioteca-central", "comedor"]
+    assert store.chats[-1]["place_slugs"] == ["biblioteca-central", "comedor"]
