@@ -29,9 +29,11 @@
 #   calibrate-scope   sugiere RAG_ADMIT_THRESHOLD (HU-45) buscando las preguntas de ejemplo con los embeddings reales (unas 40 consultas de embeddings; no escribe nada).
 #                      Vuelve a generarlos desde cero cada vez; --clear los borra. No toca el uso real
 #   db-dump            guarda los datos en backend/db/dumps/ (no llama a Gemini)
-#   db-snapshot        guarda los vectores como migración de Flyway (R__documents_snapshot.sql). Se versiona
-#                      en git: quien clone el repo los recibe al levantar la base, sin llamar a Gemini.
-#                      Solo llena una tabla vacía; para actualizar una base con datos usa db-restore o ingest --force
+#   db-snapshot        guarda tu base como migraciones repetibles de Flyway, para replicarla en otra base:
+#                      R__catalog_snapshot.sql (categorías, lugares, eventos), R__documents_snapshot.sql (vectores)
+#                      y R__usage_snapshot.sql (uso del panel, con sus fechas exactas). Se versionan en git: una
+#                      base nueva queda igual al migrar, sin llamar a Gemini. Cada tabla solo se llena si está
+#                      vacía; para actualizar una base con datos usa db-restore o ingest --force
 #   db-restore [file]  restaura los datos desde un dump (por defecto, el último)
 #   db-reset [--yes]   BORRA la base de datos y la recrea vacía. Pide confirmación
 #
@@ -366,11 +368,35 @@ case "$cmd" in
   db-snapshot)
     docker compose up -d --wait db >/dev/null
     count="$(rows_in_db)"
-    if [ "${count:-0}" = "0" ]; then
-      echo "La tabla documents está vacía: no se sobrescribe el snapshot. Corre ./scripts/dev.sh ingest primero." >&2
+    if [ "${count:-0}" = "0" ] || [ "$(places_in_db)" = "0" ]; then
+      echo "La base no tiene vectores o lugares: no se sobrescriben los snapshots. Corre ./scripts/dev.sh ingest o restore primero." >&2
       exit 1
     fi
-    snapshot="backend/db/migrations/R__documents_snapshot.sql"
+    migrations="backend/db/migrations"
+    # Una sentencia por tabla: las filas van como JSON con los mismos ids, y solo entran si la tabla está
+    # vacía. Después se ajusta la secuencia del id para que los registros nuevos no choquen.
+    table_sql() {
+      docker compose exec -T db psql -U "$DB_USER" -d "$DB_NAME" -At -c "select format(
+        E'insert into %1\$I\nselect * from json_populate_recordset(null::%1\$I, %2\$L)\nwhere not exists (select 1 from %1\$I);\nselect setval(pg_get_serial_sequence(%3\$L, ''id''), coalesce((select max(id) from %1\$I), 1));\n',
+        '$1', coalesce(json_agg(t order by t.id), '[]')::text, 'public.$1') from $1 t"
+    }
+    snapshot_file() { # archivo, descripción, tablas...
+      local file="$migrations/$1" description="$2" table
+      shift 2
+      {
+        echo "-- GENERADO por ./scripts/dev.sh db-snapshot: $description. No editar a mano."
+        echo "-- Migración repetible: Flyway la vuelve a aplicar cuando cambia este archivo."
+        echo "-- Cada tabla solo se llena si está vacía (base nueva): nunca pisa datos existentes."
+        for table in "$@"; do table_sql "$table"; done
+      } > "$file.tmp"
+      mv "$file.tmp" "$file"
+      echo "Guardado: $file ($(du -h "$file" | cut -f1))."
+    }
+    # Flyway aplica las repetibles por orden alfabético: catalog, documents, usage.
+    snapshot_file R__catalog_snapshot.sql "categorías, lugares y eventos" place_categories places events
+    snapshot_file R__usage_snapshot.sql "uso del panel de estadísticas, con sus fechas exactas" usage_events chat_logs
+
+    snapshot="$migrations/R__documents_snapshot.sql"
     {
       echo "-- GENERADO por ./scripts/dev.sh db-snapshot ($count filas). No editar a mano."
       echo "-- Migración repetible: Flyway la vuelve a aplicar cuando cambia este archivo."
@@ -379,7 +405,8 @@ case "$cmd" in
       docker compose exec -T db psql -U "$DB_USER" -d "$DB_NAME" -At -c "select format(E'insert into documents (content, metadata, embedding, source_type, source_id)\nselect content, metadata, embedding, source_type, source_id from (values\n%s\n) as v(content, metadata, embedding, source_type, source_id)\nwhere not exists (select 1 from documents);', string_agg(format('(%L::text, %L::jsonb, %L::vector, %L::text, %L::text)', content, metadata, embedding::text, source_type, source_id), E',\n' order by id)) from documents"
     } > "$snapshot.tmp"
     mv "$snapshot.tmp" "$snapshot"
-    echo "Guardado: $snapshot ($count filas, $(du -h "$snapshot" | cut -f1)). Haz commit de ese archivo."
+    echo "Guardado: $snapshot ($count filas, $(du -h "$snapshot" | cut -f1))."
+    echo "Haz commit de los tres archivos. Las portadas de los lugares están en Garage, no en la base: no van en los snapshots."
     ;;
   db-restore)
     file="${1:-$DUMP_DIR/documents-latest.dump}"

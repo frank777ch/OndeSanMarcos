@@ -140,7 +140,7 @@ Desde la raíz del repo, con Docker:
 ./scripts/dev.sh psql            # consola SQL
 ./scripts/dev.sh db-dump         # copia de seguridad de los vectores (backend/db/dumps/)
 ./scripts/dev.sh db-restore      # restaura el último dump, sin llamar a Gemini
-./scripts/dev.sh db-snapshot     # guarda los vectores como migración (R__documents_snapshot.sql) para versionarla
+./scripts/dev.sh db-snapshot     # guarda tu base como migraciones (catálogo, vectores y uso del panel) para versionarlas
 ./scripts/dev.sh db-reset        # BORRA la base y la recrea vacía (pide confirmación)
 ```
 
@@ -166,11 +166,19 @@ otra, además de la que redacta la respuesta. Por eso:
 - Las consultas repetidas se resuelven desde una caché en memoria.
 - `db-dump` guarda los vectores en un archivo: sirve de respaldo y para
   restaurarlos sin gastar cuota.
-- `db-snapshot` guarda los vectores como **migración repetible de Flyway**
-  (`db/migrations/R__documents_snapshot.sql`), que sí se versiona en git: quien clone el repo
-  recibe los vectores al levantar la base, sin llamar a Gemini. Solo llena la tabla si está
-  **vacía**, así que nunca pisa las fichas de lugar creadas desde el panel. Hay que volver a
-  ejecutarlo (y hacer commit) tras un `ingest --force` o si cambia el modelo de embeddings.
+- `db-snapshot` guarda tu base como **migraciones repetibles de Flyway**, que sí se versionan en
+  git. Así una base nueva queda igual a la tuya al migrar, también si se despliega con imágenes y
+  sin `deploy.sh`:
+  - `R__catalog_snapshot.sql`: categorías, lugares y eventos, con los mismos ids;
+  - `R__documents_snapshot.sql`: los vectores, sin llamar a Gemini;
+  - `R__usage_snapshot.sql`: el uso del panel (`usage_events` y `chat_logs`, simulado o no) con sus
+    fechas exactas.
+
+  Flyway las aplica en ese orden (alfabético) y las repite cuando cambia el archivo. Cada tabla solo
+  se llena si está **vacía**, así que nunca pisa datos existentes (las fichas creadas desde el panel,
+  el uso real); después ajusta la secuencia del id. Las portadas están en Garage, no en la base: no
+  van en los snapshots. Hay que volver a ejecutarlo (y hacer commit) cuando cambien los datos, tras un
+  `ingest --force` o si cambia el modelo de embeddings.
 
 ### Los lugares y el asistente (HU-29)
 
