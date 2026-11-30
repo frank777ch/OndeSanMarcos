@@ -67,6 +67,10 @@ La web pública registra el uso con `track()` (`src/lib/usage/track.ts`). Junta 
 
 Los errores se descartan sin afectar a la web. No registra nada en las pruebas ni con `VITE_USE_MOCK_CHAT=true`. Para ver el panel con datos en local: `./scripts/dev.sh stats-demo`.
 
+## Preguntas sugeridas (HU-06)
+
+Con el chat vacío, encima de la caja de texto aparecen 3 preguntas de ejemplo en 3 columnas (también en móvil). Al tocar una se envía, y desaparecen cuando empieza la conversación. Salen al azar de la lista fija `src/features/chat/suggestions.ts` (9 preguntas de hasta 30 caracteres); si se despublica un lugar que nombran, hay que revisarla.
+
 ## Conversación con el asistente (HU-42 y HU-43)
 
 La respuesta llega por partes (`POST /api/chat/stream`, una línea JSON por evento; `apiClient.postStream` la lee). «Escribiendo…» se ve hasta el primer trozo. Desde ahí el mensaje crece, y la lista lo sigue si estás al final. Gemini manda trozos grandes, así que el store los muestra a ritmo constante (`reveal` en `useChatStore`: unos 70 caracteres/s, nunca más de 1,5 s por detrás; al instante con «reducir movimiento»). Las tarjetas de lugar aparecen al terminar. Mientras se escribe, el log lleva `aria-busy`, así que los lectores de pantalla anuncian la respuesta completa una sola vez. Si se corta a mitad, el texto queda marcado como incompleto con «Reintentar», que lo reemplaza. Los 30 s de espera cuentan desde el último trozo recibido. El mock también escribe palabra a palabra.

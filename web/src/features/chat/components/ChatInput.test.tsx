@@ -66,4 +66,13 @@ describe('ChatInput', () => {
       screen.getByPlaceholderText('Puedes preguntarle cualquier información sobre el campus.'),
     ).toBeInTheDocument()
   })
+
+  it('RF-06.1, 06.4: las sugerencias se ven solo con el chat vacío', () => {
+    const { unmount } = render(<ChatInput />)
+    expect(screen.getByRole('group', { name: 'Preguntas sugeridas' })).toBeInTheDocument()
+    unmount()
+    useChatStore.setState({ messages: [{ id: 'u1', role: 'user', text: 'hola' }] })
+    render(<ChatInput />)
+    expect(screen.queryByRole('group', { name: 'Preguntas sugeridas' })).not.toBeInTheDocument()
+  })
 })

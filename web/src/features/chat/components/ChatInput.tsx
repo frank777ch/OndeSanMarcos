@@ -3,10 +3,13 @@ import { Send } from 'lucide-react'
 import { Button } from '@/components/Button/Button'
 import { useChatStore } from '../store/useChatStore'
 import { MAX_QUERY_LENGTH, normalizeQuery } from '../utils/query'
+import { SuggestedQuestions } from './SuggestedQuestions'
 
 export function ChatInput() {
   const send = useChatStore((s) => s.send)
   const status = useChatStore((s) => s.status)
+  // Las sugerencias solo con el chat vacío (HU-06, RF-06.4).
+  const empty = useChatStore((s) => s.messages.length === 0)
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -35,6 +38,7 @@ export function ChatInput() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-6 md:pb-6">
+      {empty && <SuggestedQuestions />}
       <div className="flex items-center gap-3 rounded-lg border border-border bg-bg p-3 shadow-md focus-within:border-primary">
         <textarea
           ref={inputRef}

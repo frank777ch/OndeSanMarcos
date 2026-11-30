@@ -9,7 +9,7 @@
 | HU-03 | Diseño y estructura (escritorio) | ✅ Hecha |
 | HU-04 | Conexión con el backend | ✅ Hecha |
 | HU-05 | Preguntar al asistente | ✅ Hecha |
-| HU-06 | Preguntas sugeridas | ⬜ Pendiente |
+| HU-06 | Preguntas sugeridas | ✅ Hecha |
 | HU-07 | Historial de conversaciones | ⬜ Pendiente |
 | HU-08 | Lugares en las respuestas | ✅ Hecha (dentro de HU-05) |
 | HU-09 | Mapa del campus | ✅ Hecha |
@@ -110,9 +110,9 @@ Estados: ⬜ pendiente · ✅ hecha
 - Pantalla de chat con lista de mensajes, caja de texto (Enter envía, Shift+Enter salta de línea), burbujas de usuario y de asistente, indicador de "escribiendo…", desplazamiento automático al último mensaje; estado de error con botón "Reintentar"; tarjetas de lugar bajo la respuesta con botón "Ver en el mapa" (vuelo hasta el lugar y ficha abierta, absorbe HU-08).
 - **Aceptación:** la pregunta se envía, se ve la respuesta y no se pueden enviar mensajes vacíos ni dos consultas a la vez.
 
-### HU-06 · Preguntas sugeridas ⬜
+### HU-06 · Preguntas sugeridas ✅
 **Como** visitante, **quiero** ver preguntas de ejemplo **para** saber qué puedo preguntar sin pensar en cómo redactarlo.
-- Chips de sugerencias en el chat vacío; al elegir uno se envía la pregunta.
+- Hasta 3 sugerencias encima de la caja de texto, una por columna (móvil y escritorio); al elegir una se envía la pregunta.
 - **Aceptación:** al tocar una sugerencia se envía y se responde; las sugerencias desaparecen cuando la conversación ya empezó.
 
 ### HU-07 · Historial de conversaciones ⬜

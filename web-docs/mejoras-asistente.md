@@ -11,7 +11,7 @@ Revisión del asistente RAG (`backend/app/rag/` y `web/src/features/chat/`) hech
 | 3 | Límite de peticiones en `/api/chat` | Riesgo | Alto | Bajo | Nueva | ⬜ Pendiente |
 | 4 | «¿Cómo llego?» traza la ruta | Falla hoy | Medio | Bajo | HU-14 | ⬜ Pendiente |
 | 5 | Respuestas en streaming | Experiencia | Medio | Medio | HU-43 | ✅ Hecha |
-| 6 | Preguntas sugeridas | Experiencia | Medio | Bajo | HU-06 | ⬜ Pendiente |
+| 6 | Preguntas sugeridas | Experiencia | Medio | Bajo | HU-06 | ✅ Hecha |
 | 7 | Eventos por fecha («¿qué hay hoy?») | Falla hoy | Medio | Medio | HU-34 | ⬜ Pendiente |
 | 8 | 👍/👎 en cada respuesta | Experiencia | Medio | Bajo | Nueva (quedó fuera de HU-41) | ⬜ Pendiente |
 | 9 | Caché de respuestas | Costo | Bajo | Bajo | Nueva | ⬜ Pendiente |
@@ -108,6 +108,8 @@ La segunda pregunta no nombra ningún lugar ni término del campus, así que los
 **Costo.** Medio. Cambia el contrato del chat y el store de la web, y el registro de uso de HU-41 tiene que medir la latencia al terminar el stream.
 
 ### 6. Preguntas sugeridas (HU-06)
+
+> ✅ Hecha en HU-06 (`spec/HU-06/`): 3 sugerencias al azar de una lista fija, encima de la caja de texto. Sacarlas del panel queda como mejora futura.
 
 Ya es una historia pendiente. La bienvenida del chat (`ChatWelcome`) solo dice «¿En qué te ayudo?».
 
