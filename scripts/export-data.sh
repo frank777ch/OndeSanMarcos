@@ -31,9 +31,11 @@ fi
 
 mkdir -p "$OUT/images"
 
+# El registro de uso (HU-41) no se exporta: es de cada entorno y en local puede tener datos simulados.
 echo "Exportando la base..."
 docker compose exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc --data-only \
-  --exclude-table=flyway_schema_history --exclude-table=admin_users > "$OUT/data.dump"
+  --exclude-table=flyway_schema_history --exclude-table=admin_users \
+  --exclude-table=usage_events --exclude-table=chat_logs > "$OUT/data.dump"
 
 echo "Exportando las imágenes de Garage..."
 S3_ENDPOINT="http://127.0.0.1:${GARAGE_S3_PORT:-3900}" OUT="$OUT" "$VENV/bin/python" -I - <<'PY'

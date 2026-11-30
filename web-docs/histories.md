@@ -44,6 +44,7 @@
 | HU-38 | Id numérico de los lugares y `slug` aparte | ✅ Hecha |
 | HU-39 | Id numérico de las categorías y `slug` aparte | ✅ Hecha |
 | HU-40 | Mapa propio de la universidad en 3D (Three.js) | ⬜ Pendiente |
+| HU-41 | Panel de estadísticas de uso | ✅ Hecha |
 
 **Avance: 20 de 35 historias hechas.** HU-22 a HU-35 tienen ID alto para no renumerar. Orden propuesto para los datos: HU-22 → 27 → 28 → 29 → 30 → 31 (lugares) y luego HU-32 → 33 → 34 → 35 (eventos); conviene terminarlos antes de HU-20. Al cerrar una historia hay que actualizar esta tabla y el ✅ de su título más abajo.
 
@@ -68,6 +69,7 @@ Estados: ⬜ pendiente · ✅ hecha
 | Extras y cierre | HU-17 a HU-20 |
 | Datos: lugares (antes de HU-20) | HU-22, HU-23, HU-27 a HU-31 |
 | Datos: eventos | HU-32 a HU-35 |
+| Datos: uso | HU-41 |
 | Móvil (después) | HU-21 |
 
 ---
@@ -315,6 +317,15 @@ Estados: ⬜ pendiente · ✅ hecha
 - Fuera de alcance: el selector de ubicación del panel de administración; modelado manual o fotogrametría.
 - Depende de: HU-12, HU-13, HU-15 y HU-18.
 - **Aceptación:** sin token de Mapbox, el mapa muestra el campus, se mueve con fluidez, alterna 3D/2D, cambia con el tema y permite elegir lugares, trazar y quitar rutas y ver mi ubicación.
+
+### HU-41 · Panel de estadísticas de uso ✅
+**Como** administrador, **quiero** ver cómo se usa la web (qué lugares se miran, qué rutas se piden, qué se le pregunta al asistente y qué no sabe responder) **para** decidir qué información mejorar y qué lugares o eventos destacar.
+- **Registro anónimo de uso:** la web envía al backend eventos de uso (abrir la ficha de un lugar, buscar, calcular una ruta, abrir un evento) y el backend registra cada consulta al asistente con su resultado (respondida, sin información, fuera de tema o error), los lugares que devolvió, si trazó ruta y cuánto tardó. No se guarda IP ni datos personales (correos y números largos se enmascaran) y los textos se borran a los 90 días; no se necesita login.
+- **Datos simulados:** comando solo de desarrollo para llenar el panel en pruebas y presentaciones.
+- **Pestaña «Estadísticas» en `/admin`** con rango de fechas (7, 30 o 90 días): KPIs de visitas, consultas al asistente, % sin respuesta, rutas calculadas y búsquedas sin resultado; consultas por día; actividad por día y hora; top de lugares más vistos, de destinos de ruta, de lugares que menciona el asistente y de eventos más vistos; lista de preguntas sin respuesta y de búsquedas sin resultado para mejorar el corpus y los datos.
+- Fuera de alcance: predicción de la demanda (posible historia futura); analítica de terceros (Google Analytics y similares); seguimiento de personas o sesiones entre días; exportar a CSV; métricas en tiempo real; móvil (HU-21); valorar respuestas con 👍/👎.
+- Depende de: HU-05, HU-12, HU-13 y HU-26. Las métricas de eventos usan HU-32/HU-33 cuando estén.
+- **Aceptación:** abrir un lugar, pedir una ruta y hacer una pregunta sin respuesta se reflejan en el panel; una pregunta fuera de tema cuenta en el % sin respuesta y aparece en su lista; sin token el panel y la API de estadísticas dan 401; si el registro falla, la web pública sigue funcionando igual.
 
 ## Extras y cierre
 

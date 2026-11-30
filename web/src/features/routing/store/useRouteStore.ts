@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useLocationStore } from '../../map/store/useLocationStore'
+import { track, type RouteSource } from '@/lib/usage/track'
 import { planRoute, type PlannedRoute, type RoutePoint, type RouteResult } from '../utils/planRoute'
 
 export type RouteStatus = 'idle' | 'locating' | 'calculating' | 'done'
@@ -21,7 +22,10 @@ interface RouteState {
   /** Oculta la «X» pasado un tiempo, salvo que se cancele antes. */
   scheduleHide: (ms?: number) => void
   cancelHide: () => void
-  openDialog: (destinationId?: number) => void
+  /** Desde dónde se abrió el diálogo (para las estadísticas, HU-41). */
+  source: RouteSource
+  /** Abre el diálogo; `source` dice desde dónde (planificador o ficha del lugar). */
+  openDialog: (destinationId?: number, source?: RouteSource) => void
   closeDialog: () => void
   setOrigin: (point: RoutePoint | null) => void
   setDestination: (point: RoutePoint | null) => void
@@ -64,6 +68,7 @@ export const useRouteStore = create<RouteState>((set, get) => {
     activeRoute: null,
     notice: null,
     routeHover: null,
+    source: 'planner',
 
     setRouteHover: (point) => {
       clearTimeout(hideTimer)
@@ -75,8 +80,8 @@ export const useRouteStore = create<RouteState>((set, get) => {
     },
     cancelHide: () => clearTimeout(hideTimer),
 
-    openDialog: (destinationId) => {
-      set({ open: true, notice: null })
+    openDialog: (destinationId, source = 'planner') => {
+      set({ open: true, notice: null, source })
       if (destinationId) get().setDestination({ kind: 'place', placeId: destinationId })
     },
     closeDialog: () => set({ open: false }),
@@ -95,8 +100,18 @@ export const useRouteStore = create<RouteState>((set, get) => {
     },
 
     startRoute: () => {
-      const { result } = get()
-      if (result?.ok) set({ activeRoute: result.route, open: false })
+      const { result, origin, destination, source } = get()
+      if (!result?.ok) return
+      set({ activeRoute: result.route, open: false })
+      // Ruta calculada (RF-41.3). Si el destino es «Mi ubicación» no hay lugar que contar.
+      if (destination?.kind === 'place') {
+        track({
+          kind: 'route_request',
+          place_id: destination.placeId,
+          origin: source,
+          origin_kind: origin?.kind === 'my-location' ? 'my_location' : 'place',
+        })
+      }
     },
     clearActiveRoute: () => {
       clearTimeout(hideTimer)

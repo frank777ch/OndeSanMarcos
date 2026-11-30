@@ -37,7 +37,7 @@ El alias `@/` apunta a `src/`.
 
 ## Administración de lugares
 
-El área `/admin` (solo con sesión de administrador; se entra por la dirección `/admin/login`) tiene tres pestañas:
+El área `/admin` (solo con sesión de administrador; se entra por la dirección `/admin/login`) tiene estas pestañas:
 
 - **Perfil**: por ahora vacía.
 - **Lugares** (`/admin/lugares`): tabla con todos los lugares, también los ocultos, con búsqueda (sin tildes ni mayúsculas) y filtros por categoría y estado; 20 por página. Cada fila permite **editar**, **despublicar/publicar** (despublicar pide confirmación) y **borrar** (pide confirmación; no se puede si el lugar contiene otros lugares). «Nuevo lugar» y «Editar» abren un diálogo sobre toda la pantalla, con el fondo difuminado, título, X y Esc, con todos los campos de la ficha. La ubicación se elige en un **mapa 2D** de Mapbox (clic o arrastrar el marcador; también se pueden escribir latitud y longitud) y solo se aceptan puntos dentro del área del campus. La categoría y el lugar contenedor son selectores con búsqueda que solo admiten valores existentes. Los errores de validación del servidor salen junto a cada campo.
@@ -46,6 +46,26 @@ El área `/admin` (solo con sesión de administrador; se entra por la dirección
 Todo se guarda con la API de administración del backend (`/api/admin/...`, ver `backend/README.md`) a través de `src/services/api/adminClient.ts`, el único punto que envía el token. Tras guardar, el mapa público de la misma sesión se actualiza sin recargar. Si el asistente no pudo actualizarse (`rag_sync: failed`), aparece un aviso con «Reintentar».
 
 El mapa del formulario se descarga solo al abrir el diálogo (un chunk aparte). Sin `VITE_MAPBOX_TOKEN` el formulario sigue funcionando escribiendo las coordenadas.
+
+## Estadísticas de uso (HU-41)
+
+La pestaña **Estadísticas** (`/admin/estadisticas`) muestra, para los últimos 7, 30 o 90 días:
+- KPIs con su variación frente al periodo anterior.
+- Visitas, consultas y rutas por día, con vista de tabla.
+- Un mapa de calor por día de la semana y hora de Lima.
+- Rankings de lugares vistos, destinos de ruta, lugares que menciona el asistente (y los que nunca menciona) y eventos vistos. Clic en un lugar abre su edición.
+- Las preguntas sin respuesta y las búsquedas sin resultado más frecuentes.
+
+Los gráficos son SVG propios (sin librería), con los colores `--color-series-*` del tema.
+
+La web pública registra el uso con `track()` (`src/lib/usage/track.ts`). Junta los eventos y los envía en lotes a `POST /api/usage` cada 5 s, al llegar a 20 o al ocultar la página. Registra:
+- la visita;
+- las fichas de lugar abiertas y su origen;
+- las búsquedas, tras 1 s sin escribir o al elegir un resultado;
+- las rutas calculadas;
+- los eventos que muestra una ficha.
+
+Los errores se descartan sin afectar a la web. No registra nada en las pruebas ni con `VITE_USE_MOCK_CHAT=true`. Para ver el panel con datos en local: `./scripts/dev.sh stats-demo`.
 
 ## Perfil del administrador
 

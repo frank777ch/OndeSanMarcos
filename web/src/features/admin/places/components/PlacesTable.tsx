@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/Button/Button'
 import { Combobox } from '@/components/Combobox/Combobox'
@@ -65,7 +65,14 @@ export function PlacesTable() {
   const { setFilters, resetFilters, setPage, togglePublished } = useAdminPlacesStore.getState()
   const categories = useAdminCategoriesStore((s) => s.categories)
 
-  const [editing, setEditing] = useState<AdminPlace | 'new' | null>(null)
+  // Si otra pantalla pidió editar un lugar (RF-41.27), su diálogo se abre al mostrar la tabla.
+  const [editing, setEditing] = useState<AdminPlace | 'new' | null>(() => {
+    const { editRequest } = useAdminPlacesStore.getState()
+    return editRequest === null ? null : (places.find((p) => p.id === editRequest) ?? null)
+  })
+  useEffect(() => {
+    if (useAdminPlacesStore.getState().editRequest !== null) useAdminPlacesStore.getState().requestEdit(null)
+  }, [])
   const [unpublishing, setUnpublishing] = useState<AdminPlace | null>(null)
   const [deleting, setDeleting] = useState<AdminPlace | null>(null)
 

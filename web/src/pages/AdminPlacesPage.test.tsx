@@ -314,3 +314,20 @@ describe('AdminPlacesPage · borrar un lugar', () => {
     expect(screen.getByRole('row', { name: /Puerta 3/ })).toBeInTheDocument()
   })
 })
+
+describe('AdminPlacesPage · edición pedida desde «Estadísticas» (RF-41.27)', () => {
+  it('abre el diálogo de edición del lugar pedido y olvida el pedido', async () => {
+    const place = ADMIN_PLACES[0]
+    useAdminPlacesStore.getState().requestEdit(place.id)
+    await renderPage()
+    expect(await screen.findByRole('dialog', { name: 'Editar lugar' })).toBeInTheDocument()
+    expect(useAdminPlacesStore.getState().editRequest).toBeNull()
+  })
+
+  it('un lugar que ya no existe no abre nada', async () => {
+    useAdminPlacesStore.getState().requestEdit(999_999)
+    await renderPage()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(useAdminPlacesStore.getState().editRequest).toBeNull()
+  })
+})

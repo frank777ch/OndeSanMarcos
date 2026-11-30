@@ -23,15 +23,18 @@ from app.api.admin_events import router as admin_events_router
 from app.api.admin_images import router as admin_images_router
 from app.api.admin_places import categories_router as admin_categories_router
 from app.api.admin_places import places_router as admin_places_router
+from app.api.admin_stats import router as admin_stats_router
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.events import router as events_router
 from app.api.places import router as places_router
+from app.api.usage import router as usage_router
 from app.auth.admin import ensure_initial_admin
 from app.auth.tokens import require_jwt_secret
 from app.config import Settings, get_settings
 from app.rag.db import get_database
 from app.rag.providers import RagProviderError
+from app.usage.recorder import get_recorder
 
 
 logger = logging.getLogger(__name__)
@@ -70,6 +73,8 @@ def create_app() -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         require_jwt_secret(settings.jwt_secret)
         seed_admin(settings)
+        # Textos de uso de más de 90 días (HU-41, RF-41.10); no impide arrancar si la base no responde.
+        get_recorder().purge()
         yield
 
     app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
@@ -117,6 +122,8 @@ def create_app() -> FastAPI:
     app.include_router(admin_images_router)
     app.include_router(events_router)
     app.include_router(admin_events_router)
+    app.include_router(usage_router)
+    app.include_router(admin_stats_router)
     return app
 
 

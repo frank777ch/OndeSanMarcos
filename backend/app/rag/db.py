@@ -29,6 +29,8 @@ from app.config import Settings
 from app.events.timeutil import as_lima
 from app.places.text import MAX_SLUG_LENGTH, slugify
 from app.rag.errors import RagProviderError
+from app.usage import stats as usage_stats
+from app.usage.stats import Period
 
 EMPTY_MESSAGE = "La base de conocimiento está vacía; ejecuta ./scripts/dev.sh ingest"
 _BATCH = 100
@@ -763,6 +765,64 @@ class Database:
             with conn.transaction():
                 self._insert(conn, rows)
 
+
+    # --- uso (V14, HU-41) -------------------------------------------------------
+
+    def insert_usage_events(self, session_id: str | None, events: Sequence[dict]) -> None:
+        """Guarda eventos de la web. Un lugar o evento que ya no existe se guarda como null."""
+        if not events:
+            return
+        query = (
+            "insert into usage_events (kind, session_id, place_id, event_id, origin, origin_kind, query, result_count) "
+            "values (%(kind)s, %(session_id)s, "
+            "(select id from places where id = %(place_id)s), (select id from events where id = %(event_id)s), "
+            "%(origin)s, %(origin_kind)s, %(query)s, %(result_count)s)"
+        )
+        fields = ("place_id", "event_id", "origin", "origin_kind", "query", "result_count")
+        rows = [{"kind": e["kind"], "session_id": session_id, **{f: e.get(f) for f in fields}} for e in events]
+        with self.connection() as conn:
+            with conn.cursor() as cur:
+                cur.executemany(query, rows)
+
+    def insert_chat_log(self, row: dict) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                "insert into chat_logs (query, query_norm, outcome, place_slugs, draw_route, latency_ms) "
+                "values (%(query)s, %(query_norm)s, %(outcome)s, %(place_slugs)s, %(draw_route)s, %(latency_ms)s)",
+                row,
+            )
+
+    def purge_usage_texts(self, days: int) -> int:
+        """Pone en null los textos de más de `days` días; devuelve cuántas filas cambiaron (RF-41.10)."""
+        with self.connection() as conn:
+            with conn.transaction():
+                a = conn.execute(
+                    "update chat_logs set query = null, query_norm = null "
+                    "where query is not null and asked_at < now() - make_interval(days => %s)",
+                    (days,),
+                ).rowcount
+                b = conn.execute(
+                    "update usage_events set query = null "
+                    "where query is not null and occurred_at < now() - make_interval(days => %s)",
+                    (days,),
+                ).rowcount
+        return (a or 0) + (b or 0)
+
+    def usage_summary(self, period: Period) -> dict:
+        with self.connection() as conn:
+            return usage_stats.summary(conn, period)
+
+    def usage_activity(self, period: Period) -> dict:
+        with self.connection() as conn:
+            return usage_stats.activity(conn, period)
+
+    def usage_rankings(self, period: Period) -> dict:
+        with self.connection() as conn:
+            return usage_stats.rankings(conn, period)
+
+    def usage_gaps(self, period: Period) -> dict:
+        with self.connection() as conn:
+            return usage_stats.gaps(conn, period)
 
 @lru_cache
 def _database_for(url: str, table: str, match_fn: str, timeout: float) -> Database:

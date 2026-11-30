@@ -12,6 +12,7 @@ Pasos:
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from app.config import Settings, get_settings
 from app.knowledge.places import CampusPlace
@@ -22,6 +23,8 @@ from app.rag.llm import LLMProvider
 from app.rag.providers import build_llm_provider, build_retriever
 from app.rag.retriever import RetrievedChunk, SupportsRetrieve
 from app.schemas.chat import ChatResponse, Coordinate, LocationResult
+
+Outcome = Literal["answered", "no_info", "out_of_scope"]
 
 NO_INFO_MESSAGE = (
     "No tengo esa información oficial sobre el campus. Puedes preguntarme por "
@@ -49,11 +52,15 @@ class RAGEngine:
 
     def answer(self, query: str) -> ChatResponse:
         """Responde una consulta siguiendo el pipeline RAG."""
+        return self.answer_with_outcome(query)[0]
+
+    def answer_with_outcome(self, query: str) -> tuple[ChatResponse, Outcome]:
+        """Como `answer`, más el resultado para el registro de uso (HU-41, RF-41.6)."""
         # Un lugar publicado que la consulta nombra es del dominio aunque su nombre no esté en el
         # vocabulario de los guardrails (RF-29.14).
         verdict = guardrails.check(query)
         if not verdict.allowed and not self._places.find(query):
-            return ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[])
+            return ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[]), "out_of_scope"
 
         chunks = self._retriever.retrieve(query, self._top_k)
         # Los fragmentos de un lugar despublicado no se usan (RF-29.13).
@@ -67,7 +74,7 @@ class RAGEngine:
         places = self._detect_places(query, relevant)
 
         if not relevant and not places:
-            return ChatResponse(answer=NO_INFO_MESSAGE, locations=[])
+            return ChatResponse(answer=NO_INFO_MESSAGE, locations=[]), "no_info"
 
         draw_route = bool(places) and wants_route(query)
 
@@ -87,11 +94,14 @@ class RAGEngine:
             if draw_route
             else None
         )
-        return ChatResponse(
-            answer=answer_text,
-            locations=locations,
-            draw_route=draw_route,
-            destination=destination,
+        return (
+            ChatResponse(
+                answer=answer_text,
+                locations=locations,
+                draw_route=draw_route,
+                destination=destination,
+            ),
+            "answered",
         )
 
     def _detect_places(

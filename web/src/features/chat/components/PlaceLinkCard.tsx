@@ -14,7 +14,7 @@ export function PlaceLinkCard({ place }: { place: LocationResult }) {
     // El mapa se monta al entrar a /mapa y vuela solo hasta el lugar elegido.
     // El asistente nombra el lugar por su slug; el mapa lo elige por su id.
     const target = usePlacesStore.getState().bySlug[place.id]
-    if (target) useMapStore.getState().selectPlace(target.id, 'other')
+    if (target) useMapStore.getState().selectPlace(target.id, 'other', 'chat')
     navigate('/mapa')
   }
 

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { PlaceCategoryId } from '../types'
 import { groupByPlace, selectUpcoming, useEventsStore } from '@/features/events/store/useEventsStore'
 import { usePlacesStore } from './usePlacesStore'
+import { track, type PlaceViewSource } from '@/lib/usage/track'
 
 /** Quién eligió el lugar: un toque en el mapa u otra fuente (buscador, chat…). */
 export type SelectionOrigin = 'map' | 'other'
@@ -26,13 +27,14 @@ interface MapState {
   clearCategory: () => void
   /**
    * Elige un lugar. Si un filtro de otra categoría lo ocultaría, quita el filtro.
-   * Un id desconocido se ignora.
+   * Un id desconocido se ignora. `source` dice desde dónde se abrió la ficha, para las
+   * estadísticas (HU-41); por defecto sale de `origin`.
    */
-  selectPlace: (id: number, origin?: SelectionOrigin) => void
+  selectPlace: (id: number, origin?: SelectionOrigin, source?: PlaceViewSource) => void
   clearSelection: () => void
 }
 
-export const useMapStore = create<MapState>((set) => ({
+export const useMapStore = create<MapState>((set, get) => ({
   activeCategory: null,
   eventsMode: false,
   selectedPlaceId: null,
@@ -56,18 +58,20 @@ export const useMapStore = create<MapState>((set) => ({
         : { activeCategory: next, eventsMode: false }
     }),
   clearCategory: () => set({ activeCategory: null, eventsMode: false }),
-  selectPlace: (id, origin = 'other') =>
-    set((s) => {
-      const place = usePlacesStore.getState().byId[id]
-      if (!place) return s
-      const hidden = s.activeCategory !== null && s.activeCategory !== place.category
-      const noEvents = s.eventsMode && !groupByPlace(selectUpcoming(useEventsStore.getState().events)).has(id)
-      return {
-        selectedPlaceId: id,
-        selectionOrigin: origin,
-        activeCategory: hidden ? null : s.activeCategory,
-        eventsMode: noEvents ? false : s.eventsMode,
-      }
-    }),
+  selectPlace: (id, origin = 'other', source) => {
+    const place = usePlacesStore.getState().byId[id]
+    if (!place) return
+    const s = get()
+    // Volver a elegir el lugar cuya ficha ya está abierta no cuenta como otra vista (RF-41.1).
+    if (s.selectedPlaceId !== id) track({ kind: 'place_view', place_id: id, origin: source ?? (origin === 'map' ? 'map' : 'other') })
+    const hidden = s.activeCategory !== null && s.activeCategory !== place.category
+    const noEvents = s.eventsMode && !groupByPlace(selectUpcoming(useEventsStore.getState().events)).has(id)
+    set({
+      selectedPlaceId: id,
+      selectionOrigin: origin,
+      activeCategory: hidden ? null : s.activeCategory,
+      eventsMode: noEvents ? false : s.eventsMode,
+    })
+  },
   clearSelection: () => set({ selectedPlaceId: null, selectionOrigin: null }),
 }))

@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { CalendarDays, LogOut, MapPin, Moon, Sun, Tags, UserRound, type LucideIcon } from 'lucide-react'
+import { ChartColumn, CalendarDays, LogOut, MapPin, Moon, Sun, Tags, UserRound, type LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/features/admin/store/useAuthStore'
 import { useThemeStore } from '@/features/theme/useThemeStore'
 import { cn } from '@/lib/cn'
@@ -9,6 +9,7 @@ const links: SidebarLink[] = [
   { to: '/admin/lugares', label: 'Lugares', icon: MapPin },
   { to: '/admin/eventos', label: 'Eventos', icon: CalendarDays },
   { to: '/admin/categorias', label: 'Categorías', icon: Tags },
+  { to: '/admin/estadisticas', label: 'Estadísticas', icon: ChartColumn },
   { to: '/admin/perfil', label: 'Perfil', icon: UserRound },
 ]
 

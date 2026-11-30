@@ -33,6 +33,9 @@ interface AdminPlacesState {
   remove: (place: AdminPlace) => Promise<void>
   retryReindex: () => Promise<void>
   dismissRagWarning: () => void
+  /** Lugar cuya edición debe abrirse al mostrar la tabla (p. ej. desde «Estadísticas», HU-41). */
+  editRequest: number | null
+  requestEdit: (placeId: number | null) => void
 }
 
 const byName = (a: AdminPlace, b: AdminPlace) => a.name.localeCompare(b.name, 'es') || a.id - b.id
@@ -82,6 +85,7 @@ export const useAdminPlacesStore = create<AdminPlacesState>((set, get) => {
     page: 1,
     busy: {},
     ragWarning: null,
+    editRequest: null,
     load: async ({ quiet = false } = {}) => {
       if (!quiet) set({ status: 'loading' })
       try {
@@ -145,5 +149,6 @@ export const useAdminPlacesStore = create<AdminPlacesState>((set, get) => {
       }
     },
     dismissRagWarning: () => set({ ragWarning: null }),
+    requestEdit: (placeId) => set({ editRequest: placeId }),
   }
 })

@@ -8,6 +8,7 @@ import { EVENT_STATUS_LABELS, formatEventWhen } from '@/features/events/utils/ev
 import { useMapActive } from '../MapActiveContext'
 import { useMapStore } from '../store/useMapStore'
 import { usePlacesStore } from '../store/usePlacesStore'
+import { track } from '@/lib/usage/track'
 
 /** Solo se enlazan direcciones http(s): el dato lo escribe un administrador y no debe llegar un `javascript:` a un `href`. */
 function isHttpUrl(value: string): boolean {
@@ -57,6 +58,20 @@ export function PlaceCard() {
   const categoryLabel = usePlacesStore((s) => s.categories.find((c) => c.id === place?.category)?.label)
   const isOpen = place !== null
   const active = useMapActive()
+
+  // Cada evento que muestra la ficha cuenta una vez por apertura (HU-41, RF-41.4). Los eventos pueden
+  // llegar después de abrirla; por eso se recuerda cuáles ya se contaron para este lugar.
+  const eventIds = placeEvents.map((e) => e.id).join(',')
+  const seenEvents = useRef<{ placeId: number | null; ids: Set<number> }>({ placeId: null, ids: new Set() })
+  useEffect(() => {
+    if (seenEvents.current.placeId !== selectedPlaceId) seenEvents.current = { placeId: selectedPlaceId, ids: new Set() }
+    if (!selectedPlaceId || !eventIds) return
+    for (const id of eventIds.split(',').map(Number)) {
+      if (seenEvents.current.ids.has(id)) continue
+      seenEvents.current.ids.add(id)
+      track({ kind: 'event_view', event_id: id })
+    }
+  }, [selectedPlaceId, eventIds])
 
   // Foco: al abrir va a «Cerrar»; al cerrar vuelve a donde estaba.
   useEffect(() => {
@@ -114,7 +129,7 @@ export function PlaceCard() {
         fullWidth
         className="mt-3"
         icon={<Route size={16} aria-hidden="true" />}
-        onClick={() => useRouteStore.getState().openDialog(place.id)}
+        onClick={() => useRouteStore.getState().openDialog(place.id, 'place_card')}
       >
         Cómo llegar
       </Button>

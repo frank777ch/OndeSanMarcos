@@ -5,10 +5,13 @@ import App from './App.tsx'
 import './features/theme/useThemeStore'
 import { useEventsStore } from './features/events/store/useEventsStore'
 import { usePlacesStore } from './features/map/store/usePlacesStore'
+import { startUsageTracking } from './lib/usage/track'
 
 // Los lugares se piden al abrir la web, en cualquier ruta, y una sola vez (HU-28).
 void usePlacesStore.getState().load()
 void useEventsStore.getState().load()
+// Uso anónimo para el panel de estadísticas (HU-41): la visita y el envío al cerrar la página.
+startUsageTracking()
 
 // Solo en desarrollo: `/mapa?simular` (o `?simular=4`, en m/s) recorre la ruta activa como si caminaras por ella.
 if (import.meta.env.DEV) {

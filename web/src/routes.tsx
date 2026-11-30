@@ -9,6 +9,7 @@ import { AdminPlacesPage } from '@/pages/AdminPlacesPage'
 import { AdminProfilePage } from '@/pages/AdminProfilePage'
 import { ChatPage } from '@/pages/ChatPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { AdminStatsPage } from '@/pages/AdminStatsPage'
 
 export const routes: RouteObject[] = [
   // Área de administración: sin enlace desde la web pública (se entra por la dirección).
@@ -25,6 +26,7 @@ export const routes: RouteObject[] = [
           { path: 'lugares', element: <AdminPlacesPage /> },
           { path: 'eventos', element: <AdminEventsPage /> },
           { path: 'categorias', element: <AdminCategoriesPage /> },
+          { path: 'estadisticas', element: <AdminStatsPage /> },
           { path: 'perfil', element: <AdminProfilePage /> },
         ],
       },

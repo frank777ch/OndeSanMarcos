@@ -31,6 +31,8 @@ interface PlaceComboboxProps {
   onValueChange: (text: string) => void
   onChoose: (place: Place) => void
   onClear: () => void
+  /** Avisa cuántos resultados hay para el texto actual (para las estadísticas, HU-41). */
+  onResultsChange?: (count: number) => void
   clearLabel?: string
   /** Opciones fijas que aparecen al enfocar el campo vacío. */
   extraOptions?: ExtraOption[]
@@ -55,6 +57,7 @@ export function PlaceCombobox({
   onValueChange,
   onChoose,
   onClear,
+  onResultsChange,
   clearLabel = 'Limpiar búsqueda',
   extraOptions = [],
   onChooseExtra,
@@ -84,6 +87,10 @@ export function PlaceCombobox({
   const showEmpty = open && searching && results.length === 0 && !pending
   const listVisible = showList || showEmpty
   const optionId = (i: number) => `${baseId}-opt-${i}`
+
+  useEffect(() => {
+    onResultsChange?.(results.length)
+  }, [onResultsChange, results.length])
 
   // En modo portal la lista se coloca (position: fixed) justo debajo del campo y lo sigue.
   useEffect(() => {

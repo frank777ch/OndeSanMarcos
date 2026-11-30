@@ -23,13 +23,14 @@ describe('AdminLayout', () => {
     useAuthStore.setState({ session: { token: 't', expiresAt: Date.now() + 60_000 }, expired: false })
   })
 
-  it('RF-26.15 y RF-31.1: pestañas Lugares, Categorías y Perfil (activa), sin Mapa ni Asistente', () => {
+  it('RF-26.15, RF-31.1 y RF-41.22: pestañas Lugares, Eventos, Categorías, Estadísticas y Perfil (activa), sin Mapa ni Asistente', () => {
     renderLayout()
     const nav = screen.getByRole('navigation', { name: 'Administración' })
-    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Lugares', 'Eventos', 'Categorías', 'Perfil'])
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Lugares', 'Eventos', 'Categorías', 'Estadísticas', 'Perfil'])
     expect(screen.getByRole('link', { name: 'Perfil' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Lugares' })).toHaveAttribute('href', '/admin/lugares')
     expect(screen.getByRole('link', { name: 'Categorías' })).toHaveAttribute('href', '/admin/categorias')
+    expect(screen.getByRole('link', { name: 'Estadísticas' })).toHaveAttribute('href', '/admin/estadisticas')
     expect(nav).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Mapa' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Asistente' })).not.toBeInTheDocument()

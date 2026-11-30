@@ -306,6 +306,17 @@ Charlas, ferias, campeonatos… Cada fecha es un evento aparte (no hay recurrenc
 - **Horas:** se guardan en UTC y se escriben siempre en hora de Lima (UTC-5). Una fecha sin zona se toma como hora de Lima. Sin `ends_at`, el evento termina a la medianoche de Lima del día de inicio.
 - **Asistente:** cada evento publicado y vigente es un documento `source_type='event'` con `metadata.expires_at`; `match_documents` (V13) deja de devolverlo al terminar, sin tareas programadas. Despublicar o borrar quita el documento; cancelar lo mantiene diciendo «CANCELADO». El prompt incluye «Hoy es …» para que compare fechas. Para rehacer todos: `./scripts/dev.sh reindex-events`.
 
+## 📊 Registro de uso y estadísticas (HU-41)
+
+Tablas `usage_events` y `chat_logs` (migración V14). Guardan el uso **anónimo** de la web para la pestaña «Estadísticas» del panel.
+
+- **`POST /api/usage`** (público): lotes de 1 a 20 eventos (`visit`, `place_view`, `search`, `route_request`, `event_view`) con un `session_id` aleatorio por pestaña. Solo acepta los tipos y campos conocidos (422 si no) y tiene un límite de 60 peticiones por minuto por cliente (429). Responde 204 y guarda en segundo plano.
+- **`POST /api/chat`** registra cada consulta después de responder: texto, resultado (`answered`, `no_info`, `out_of_scope` o `error`), lugares devueltos, si trazó ruta y tiempo de respuesta. Si el registro falla, el chat responde igual.
+- **Estadísticas** (sesión de administrador): `GET /api/admin/stats/{summary,activity,rankings,gaps}?from=YYYY-MM-DD&to=YYYY-MM-DD` (días de Lima; por defecto los últimos 30, máximo 365).
+- **Privacidad:** no se guarda IP ni user agent (la IP solo se usa en memoria para el límite). Antes de guardar, los correos se reemplazan por `[correo]` y las secuencias de 7 o más dígitos por `[número]`. A los 90 días el texto pasa a `null` y la fila se conserva para los conteos; la purga corre al arrancar y una vez al día.
+- **Sin claves foráneas** a `places`/`events`: `deploy.sh restore` trunca esas tablas con `cascade` y se llevaría el registro. `export-data.sh` no exporta estas tablas.
+- **Datos simulados** (solo con `APP_ENV=development`): `./scripts/dev.sh stats-demo [--weeks N]` genera semanas de uso verosímil sobre los lugares y eventos reales (`simulated = true`; al repetirlo se regeneran desde cero). `./scripts/dev.sh stats-demo --clear` los borra sin tocar el uso real.
+
 ## 🔐 Login de administrador
 
 - `POST /api/auth/login` con `{ "username", "password" }` → `{ "access_token", "token_type": "bearer", "expires_in" }`. Credenciales incorrectas: 401 (mismo mensaje exista o no el usuario). Tras 5 intentos fallidos seguidos de un usuario: 429 con `Retry-After` durante 15 minutos (contador en memoria: pensado para una sola instancia).

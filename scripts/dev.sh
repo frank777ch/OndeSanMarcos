@@ -25,6 +25,8 @@
 #   place-images       sube las portadas de los lugares a Garage (almacén S3 en Docker) y las enlaza en la base.
 #                      También se ejecuta al hacer `up`. No pisa un image_url ya puesto
 #   psql               abre una consola SQL de la base
+#   stats-demo [--clear] llena el panel de estadísticas con datos de uso simulados (6 semanas; --weeks N).
+#                      Vuelve a generarlos desde cero cada vez; --clear los borra. No toca el uso real
 #   db-dump            guarda los datos en backend/db/dumps/ (no llama a Gemini)
 #   db-snapshot        guarda los vectores como migración de Flyway (R__documents_snapshot.sql). Se versiona
 #                      en git: quien clone el repo los recibe al levantar la base, sin llamar a Gemini.
@@ -337,6 +339,11 @@ case "$cmd" in
   place-images)
     ensure_db
     ./scripts/place-images.sh
+    ;;
+  stats-demo)
+    ensure_db
+    ensure_backend_deps
+    (cd backend && "$VENV/bin/python" -m app.usage.simulate "$@")
     ;;
   psql)
     docker compose up -d db >/dev/null

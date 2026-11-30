@@ -52,6 +52,7 @@ Base de datos del asistente (Postgres + pgvector en un contenedor):
 ```sh
 ./scripts/dev.sh ingest     # carga el corpus en la base (una vez; consume llamadas a Gemini)
 ./scripts/dev.sh psql       # consola SQL
+./scripts/dev.sh stats-demo # datos de uso simulados para el panel de estadísticas (--clear los borra)
 ./scripts/dev.sh db-dump    # copia de seguridad de los vectores
 ./scripts/dev.sh db-restore # restaura el último dump, sin gastar cuota de Gemini
 ./scripts/dev.sh db-reset   # BORRA la base (pide confirmación)
