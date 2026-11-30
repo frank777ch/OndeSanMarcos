@@ -46,6 +46,7 @@
 | HU-40 | Mapa propio de la universidad en 3D (Three.js) | ⬜ Pendiente |
 | HU-41 | Panel de estadísticas de uso | ✅ Hecha |
 | HU-42 | El asistente entiende preguntas de seguimiento | ✅ Hecha |
+| HU-43 | Respuestas del asistente mientras se escriben | ✅ Hecha |
 
 **Avance: 20 de 35 historias hechas.** HU-22 a HU-35 tienen ID alto para no renumerar. Orden propuesto para los datos: HU-22 → 27 → 28 → 29 → 30 → 31 (lugares) y luego HU-32 → 33 → 34 → 35 (eventos); conviene terminarlos antes de HU-20. Al cerrar una historia hay que actualizar esta tabla y el ✅ de su título más abajo.
 
@@ -64,7 +65,7 @@ Estados: ⬜ pendiente · ✅ hecha
 | Épica | Historias |
 |---|---|
 | Fundación | HU-01 a HU-04 |
-| Asistente | HU-05 a HU-08, HU-42 |
+| Asistente | HU-05 a HU-08, HU-42, HU-43 |
 | Mapa | HU-09 a HU-12 |
 | Rutas y ubicación | HU-13 a HU-16 |
 | Extras y cierre | HU-17 a HU-20 |
@@ -128,6 +129,13 @@ Estados: ⬜ pendiente · ✅ hecha
 - Fuera de alcance: guardar y volver a conversaciones anteriores (HU-07); aceptar preguntas del campus que no usan palabras del campus («¿dónde puedo almorzar?»), que es otra mejora (ver `mejoras-asistente.md`, punto 2).
 - Depende de: HU-05.
 - **Aceptación:** tras «¿Dónde queda la Biblioteca Central?», la pregunta «¿Y a qué hora abre?» se responde con el horario de la Biblioteca Central y su tarjeta, en vez de «Solo puedo ayudarte con temas de la UNMSM»; una pregunta completa sobre otro tema se responde sin mezclar el anterior.
+
+### HU-43 · Respuestas del asistente mientras se escriben ✅
+**Como** visitante, **quiero** ver la respuesta del asistente a medida que se genera **para** no esperar varios segundos sin ver nada.
+- El texto de la respuesta aparece por partes en cuanto el asistente empieza a escribir; las tarjetas de lugar aparecen al terminar. Si la conexión se corta a mitad, se ve lo recibido y se puede reintentar.
+- Fuera de alcance: botón para detener la respuesta; móvil (HU-21).
+- Depende de: HU-05 y HU-42.
+- **Aceptación:** con el proveedor real, el primer texto aparece antes de que la respuesta esté completa; al terminar se ven las tarjetas de lugar; una respuesta cortada muestra el texto parcial y «Reintentar».
 
 ---
 

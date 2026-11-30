@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Config } from '@/config'
 import { ApiError } from './client'
-import { sendChatQuery } from './chatApi'
+import { sendChatQuery, StreamCutError } from './chatApi'
 
 vi.mock('@/config', () => ({
   Config: {
@@ -13,8 +13,13 @@ vi.mock('@/config', () => ({
 const config = Config as unknown as { api: { useMockChat: boolean } }
 const fetchMock = vi.fn()
 
+/** El backend responde por partes (HU-43): un trozo con el texto y el evento final. */
+function ndjson(...events: unknown[]) {
+  return new Response(events.map((e) => JSON.stringify(e)).join('\n') + '\n', { status: 200 })
+}
+
 function backend(body: unknown) {
-  fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }))
+  fetchMock.mockImplementation(() => Promise.resolve(ndjson({ type: 'done', response: body })))
 }
 
 describe('sendChatQuery', () => {
@@ -28,11 +33,11 @@ describe('sendChatQuery', () => {
     vi.useRealTimers()
   })
 
-  it('RF-04.14: hace POST a /api/chat con { query }', async () => {
+  it('RF-04.14 y RF-43.13: hace POST a /api/chat/stream con { query }', async () => {
     backend({ answer: 'hola', locations: [] })
     await sendChatQuery('¿Dónde queda la biblioteca?')
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('http://api.test/api/chat')
+    expect(url).toBe('http://api.test/api/chat/stream')
     expect(init.method).toBe('POST')
     expect(JSON.parse(init.body)).toEqual({ query: '¿Dónde queda la biblioteca?' })
   })
@@ -99,20 +104,51 @@ describe('sendChatQuery', () => {
     config.api.useMockChat = true
     vi.useFakeTimers()
     const pending = sendChatQuery('biblioteca')
-    await vi.advanceTimersByTimeAsync(700)
+    await vi.runAllTimersAsync()
     await pending
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('RF-04.19: con el mock activo responde a los 700 ms', async () => {
+  it('RF-04.19 y escenario 5 de HU-43: con el mock activo empieza a los 700 ms y llega por partes', async () => {
     config.api.useMockChat = true
     vi.useFakeTimers()
-    let done = false
-    const pending = sendChatQuery('biblioteca').then(() => (done = true))
+    const parts: string[] = []
+    const pending = sendChatQuery('biblioteca', [], (t) => parts.push(t))
     await vi.advanceTimersByTimeAsync(699)
-    expect(done).toBe(false)
+    expect(parts).toEqual([])
     await vi.advanceTimersByTimeAsync(1)
-    await pending
-    expect(done).toBe(true)
+    expect(parts).toHaveLength(1)
+    await vi.runAllTimersAsync()
+    const response = await pending
+    expect(parts.length).toBeGreaterThan(1)
+    expect(parts.join('')).toBe(response.answer)
+  })
+
+  it('RF-43.1: entrega cada trozo y resuelve con la respuesta final', async () => {
+    fetchMock.mockResolvedValue(
+      ndjson(
+        { type: 'delta', text: 'La Biblioteca ' },
+        { type: 'delta', text: 'queda aquí. ' },
+        { type: 'done', response: { answer: 'La Biblioteca queda aquí. Toca "Ver en mapa".', locations: [] } },
+      ),
+    )
+    const parts: string[] = []
+    const response = await sendChatQuery('biblioteca', [], (t) => parts.push(t))
+    expect(parts).toEqual(['La Biblioteca ', 'queda aquí. '])
+    expect(response.answer).toBe('La Biblioteca queda aquí. Toca "Ver en mapa".')
+  })
+
+  it('RF-43.10: un evento de error a mitad da StreamCutError con un mensaje legible', async () => {
+    fetchMock.mockResolvedValue(ndjson({ type: 'delta', text: 'La ' }, { type: 'error', message: 'La respuesta se cortó.' }))
+    const parts: string[] = []
+    const error = await sendChatQuery('x', [], (t) => parts.push(t)).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(StreamCutError)
+    expect((error as Error).message).toBe('La respuesta se cortó. Inténtalo de nuevo.')
+    expect(parts).toEqual(['La '])
+  })
+
+  it('RF-43.10: un flujo que termina sin «done» también es una respuesta cortada', async () => {
+    fetchMock.mockResolvedValue(ndjson({ type: 'delta', text: 'La ' }))
+    await expect(sendChatQuery('x')).rejects.toBeInstanceOf(StreamCutError)
   })
 })

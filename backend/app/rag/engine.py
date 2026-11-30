@@ -13,8 +13,8 @@ Pasos:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Literal
 
@@ -47,6 +47,19 @@ class EngineAnswer:
     """La pregunta tal como se entendió con la conversación; `None` si no cambió (RF-42.14)."""
 
 
+@dataclass(frozen=True)
+class Prepared:
+    """Consulta lista para redactar (HU-43). Con `early`, la respuesta ya está decidida sin LLM."""
+
+    query: str
+    understood: str | None
+    history: Sequence[Turn]
+    contexts: list[str] = field(default_factory=list)
+    places: list[CampusPlace] = field(default_factory=list)
+    draw_route: bool = False
+    early: EngineAnswer | None = None
+
+
 class RAGEngine:
     """Coordina recuperación y generación para responder consultas del chat."""
 
@@ -71,17 +84,33 @@ class RAGEngine:
 
     def answer_with_outcome(self, original: str, history: Sequence[Turn] = ()) -> EngineAnswer:
         """Como `answer`, más el resultado y la pregunta entendida para el registro de uso."""
+        prepared = self.prepare(original, history)
+        if prepared.early is not None:
+            return prepared.early
+        return self.finish(prepared, self._llm.generate(prepared.query, prepared.contexts, prepared.history))
+
+    def generate_stream(self, prepared: Prepared) -> Iterator[str]:
+        """Trozos del texto que redacta el LLM para una consulta preparada (HU-43)."""
+        return self._llm.generate_stream(prepared.query, prepared.contexts, prepared.history)
+
+    def prepare(self, original: str, history: Sequence[Turn] = ()) -> Prepared:
+        """Todo lo previo a redactar: seguimiento, guardrails, búsqueda y lugares (HU-43).
+
+        Los errores de configuración o de base vacía (`RagProviderError`) salen de aquí, antes de
+        empezar a responder por partes (RF-43.15). Si la respuesta no necesita al LLM, queda en
+        `early`.
+        """
         query = resolve_question(original, history, self._places, self._llm)
         understood = query if query != original else None
 
-        def result(response: ChatResponse, outcome: Outcome) -> EngineAnswer:
-            return EngineAnswer(response, outcome, understood)
+        def early(response: ChatResponse, outcome: Outcome) -> Prepared:
+            return Prepared(query, understood, history, early=EngineAnswer(response, outcome, understood))
 
         # Un lugar publicado que la consulta nombra es del dominio aunque su nombre no esté en el
         # vocabulario de los guardrails (RF-29.14). Se evalúa la pregunta entendida (RF-42.5).
         verdict = guardrails.check(query)
         if not verdict.allowed and not self._places.find(query):
-            return result(ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[]), "out_of_scope")
+            return early(ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[]), "out_of_scope")
 
         chunks = self._retriever.retrieve(query, self._top_k)
         # Los fragmentos de un lugar despublicado no se usan (RF-29.13).
@@ -95,13 +124,25 @@ class RAGEngine:
         places = self._detect_places(query, relevant)
 
         if not relevant and not places:
-            return result(ChatResponse(answer=NO_INFO_MESSAGE, locations=[]), "no_info")
+            return early(ChatResponse(answer=NO_INFO_MESSAGE, locations=[]), "no_info")
 
-        draw_route = bool(places) and wants_route(query)
+        prepared = Prepared(
+            query,
+            understood,
+            history,
+            contexts=[chunk.document.text for chunk in relevant],
+            places=places,
+            draw_route=bool(places) and wants_route(query),
+        )
+        if not prepared.contexts:
+            # Lugares sin texto en el corpus: la respuesta se compone sin LLM.
+            return replace(prepared, early=self.finish(prepared, ""))
+        return prepared
 
-        contexts = [chunk.document.text for chunk in relevant]
-        body = self._llm.generate(query, contexts, history) if contexts else ""
-        answer_text = self._compose(body, places, draw_route)
+    def finish(self, prepared: Prepared, body: str) -> EngineAnswer:
+        """La respuesta final a partir del texto del LLM: invitación al mapa, lugares y ruta."""
+        places, draw_route = prepared.places, prepared.draw_route
+        answer_text = self._compose(body.strip(), places, draw_route)
 
         locations = [
             LocationResult(id=place.id, name=place.name, schedule=place.schedule or None)
@@ -115,7 +156,7 @@ class RAGEngine:
             if draw_route
             else None
         )
-        return result(
+        return EngineAnswer(
             ChatResponse(
                 answer=answer_text,
                 locations=locations,
@@ -123,6 +164,7 @@ class RAGEngine:
                 destination=destination,
             ),
             "answered",
+            prepared.understood,
         )
 
     def _detect_places(

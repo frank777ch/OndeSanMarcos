@@ -140,7 +140,100 @@ async function request<T>(method: Method, endpoint: string, options: RequestOpti
   }
 }
 
+/**
+ * `POST` cuya respuesta llega por partes, una línea JSON por evento (NDJSON, HU-43). Llama a
+ * `onLine` con cada línea ya parseada, en orden, y termina cuando el servidor cierra el flujo.
+ *
+ * Los errores son los mismos `ApiError` que `request`: HTTP antes de empezar, red, o `timeout` si
+ * pasan `idleMs` sin recibir nada. El tiempo cuenta desde el último trozo, no desde el principio:
+ * una respuesta larga que sigue llegando no se corta (RF-43.12).
+ */
+async function postStream(
+  endpoint: string,
+  body: unknown,
+  onLine: (value: unknown) => void,
+  { idleMs = Config.api.timeoutMs }: { idleMs?: number } = {},
+): Promise<void> {
+  const url = `${Config.api.baseUrl}${endpoint}`
+  const started = performance.now()
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const armIdle = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => controller.abort(), idleMs)
+  }
+  const failure = (cause: unknown) =>
+    controller.signal.aborted
+      ? new ApiError('timeout', `POST ${url}: sin datos tras ${idleMs}ms`)
+      : new ApiError('network', `POST ${url}: ${String(cause)}`)
+
+  armIdle()
+  try {
+    let response: Response
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+    } catch (cause) {
+      throw failure(cause)
+    }
+
+    log('POST', url, response.status, `${Math.round(performance.now() - started)}ms`)
+    if (!response.ok) {
+      throw new ApiError(
+        'http',
+        `POST ${url}: ${response.status} ${response.statusText}`,
+        response.status,
+        parseRetryAfter(response),
+        await response.json().catch(() => undefined),
+      )
+    }
+    if (!response.body) throw new ApiError('invalid', `POST ${url}: la respuesta no trae cuerpo`)
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let pending = ''
+    const emit = (line: string) => {
+      if (!line.trim()) return
+      let value: unknown
+      try {
+        value = JSON.parse(line)
+      } catch (cause) {
+        throw new ApiError('invalid', `POST ${url}: línea que no es JSON (${String(cause)})`)
+      }
+      onLine(value)
+    }
+
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>
+      try {
+        chunk = await reader.read()
+      } catch (cause) {
+        throw failure(cause)
+      }
+      if (chunk.done) break
+      armIdle()
+      pending += decoder.decode(chunk.value, { stream: true })
+      const lines = pending.split('\n')
+      pending = lines.pop() ?? ''
+      lines.forEach(emit)
+    }
+    emit(pending + decoder.decode())
+  } catch (error) {
+    if (error instanceof ApiError) logFailure(error)
+    throw error
+  } finally {
+    clearTimeout(timer)
+    // Si se dejó de leer antes del final (error o `onLine` que lanzó), se libera la conexión.
+    controller.abort()
+  }
+}
+
 export const apiClient = {
+  postStream,
   post: <T>(endpoint: string, body: unknown, headers?: Record<string, string>) =>
     request<T>('POST', endpoint, { body, headers }),
   put: <T>(endpoint: string, body: unknown, headers?: Record<string, string>) =>

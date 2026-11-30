@@ -1,15 +1,19 @@
 import { act } from '@testing-library/react'
 import { ApiError } from '@/services/api/client'
 import type { ChatResponse } from '../types'
-import { HISTORY_SIZE, useChatStore } from './useChatStore'
+import { HISTORY_SIZE, reveal, useChatStore } from './useChatStore'
 import { seedPlaces } from '@/test/fixtures/places'
 
 const sendChatQuery = vi.fn()
 /** Historial que recibió el cliente en cada llamada (HU-42). */
 const sentHistory = vi.fn()
-vi.mock('@/services/api/chatApi', () => ({
-  sendChatQuery: (q: string, history: unknown) => {
+/** Último `onDelta` que recibió el cliente, para simular los trozos (HU-43). */
+let onDelta: (text: string) => void = () => {}
+vi.mock('@/services/api/chatApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/api/chatApi')>()),
+  sendChatQuery: (q: string, history: unknown, delta: (text: string) => void) => {
     sentHistory(history)
+    onDelta = delta
     return sendChatQuery(q)
   },
 }))
@@ -197,6 +201,203 @@ describe('useChatStore', () => {
       await ask('¿Y a qué hora abre?')
       expect(setItem).not.toHaveBeenCalled()
       setItem.mockRestore()
+    })
+  })
+
+  describe('HU-43: respuesta por partes', () => {
+    const assistant = () => useChatStore.getState().messages.filter((m) => m.role === 'assistant')
+    // Aquí se prueba qué se muestra, no a qué ritmo: el texto aparece al instante.
+    beforeEach(() => {
+      reveal.charsPerSecond = 0
+    })
+    afterEach(() => {
+      reveal.charsPerSecond = 70
+    })
+
+    it('RF-43.2 y RF-43.6: el primer trozo crea el mensaje en curso y sigue sin poder enviarse otra pregunta', async () => {
+      const d = deferred<ChatResponse>()
+      sendChatQuery.mockReturnValue(d.promise)
+      let pending!: Promise<void>
+      act(() => {
+        pending = useChatStore.getState().send('biblioteca')
+      })
+      expect(assistant()).toEqual([])
+      act(() => onDelta('La Biblioteca '))
+      act(() => onDelta('queda aquí.'))
+      expect(assistant()).toMatchObject([{ text: 'La Biblioteca queda aquí.', places: [], state: 'streaming' }])
+      expect(useChatStore.getState().status).toBe('sending')
+      await act(() => useChatStore.getState().send('otra'))
+      expect(sendChatQuery).toHaveBeenCalledTimes(1)
+      d.resolve(reply())
+      await act(() => pending)
+    })
+
+    it('RF-43.3 y RF-43.5: al terminar, el texto final reemplaza al acumulado y llegan los lugares', async () => {
+      const d = deferred<ChatResponse>()
+      sendChatQuery.mockReturnValue(d.promise)
+      let pending!: Promise<void>
+      act(() => {
+        pending = useChatStore.getState().send('biblioteca')
+      })
+      act(() => onDelta(' La Biblioteca queda aquí. '))
+      const places = [{ id: 'biblioteca-central', name: 'Biblioteca Central' }]
+      d.resolve(reply({ answer: 'La Biblioteca queda aquí. Toca "Ver en mapa".', locations: places }))
+      await act(() => pending)
+      expect(assistant()).toHaveLength(1)
+      expect(assistant()[0]).toEqual({
+        id: expect.any(String),
+        role: 'assistant',
+        text: 'La Biblioteca queda aquí. Toca "Ver en mapa".',
+        places,
+      })
+    })
+
+    it('RF-43.10: si se corta a mitad, queda el texto marcado como incompleto con su error', async () => {
+      const d = deferred<ChatResponse>()
+      sendChatQuery.mockReturnValue(d.promise)
+      let pending!: Promise<void>
+      act(() => {
+        pending = useChatStore.getState().send('biblioteca')
+      })
+      act(() => onDelta('La Biblioteca '))
+      d.reject(new ApiError('network', 'cortado'))
+      await act(() => pending)
+      expect(assistant()).toMatchObject([{ text: 'La Biblioteca ', state: 'incomplete' }])
+      expect(useChatStore.getState()).toMatchObject({ status: 'error', error: 'La respuesta se cortó. Inténtalo de nuevo.' })
+    })
+
+    it('RF-43.9: si falla antes del primer trozo, el error es el de siempre y no hay mensaje', async () => {
+      sendChatQuery.mockRejectedValue(new ApiError('timeout', 'x'))
+      await act(() => useChatStore.getState().send('biblioteca'))
+      expect(assistant()).toEqual([])
+      expect(useChatStore.getState().error).toBe('El asistente tardó demasiado en responder. Inténtalo de nuevo.')
+    })
+
+    it('RF-43.10 y RF-43.11: reintentar reemplaza la incompleta y no la envía como conversación', async () => {
+      sendChatQuery.mockResolvedValueOnce(reply({ answer: 'En la Av. Amézaga' }))
+      await act(() => useChatStore.getState().send('¿Dónde queda la Biblioteca Central?'))
+      const d = deferred<ChatResponse>()
+      sendChatQuery.mockReturnValueOnce(d.promise)
+      let pending!: Promise<void>
+      act(() => {
+        pending = useChatStore.getState().send('¿Y a qué hora abre?')
+      })
+      act(() => onDelta('Abre a'))
+      d.reject(new Error('cortado'))
+      await act(() => pending)
+
+      sendChatQuery.mockResolvedValueOnce(reply({ answer: 'Abre a las 8.' }))
+      await act(() => useChatStore.getState().retry())
+      expect(assistant().map((m) => m.text)).toEqual(['En la Av. Amézaga', 'Abre a las 8.'])
+
+      sendChatQuery.mockResolvedValueOnce(reply())
+      await act(() => useChatStore.getState().send('¿Y los sábados?'))
+      const history = sentHistory.mock.calls.at(-1)![0] as { text: string }[]
+      expect(history.map((m) => m.text)).not.toContain('Abre a')
+    })
+
+    it('RF-43.11: una respuesta incompleta no se envía como conversación', async () => {
+      const d = deferred<ChatResponse>()
+      sendChatQuery.mockReturnValueOnce(d.promise)
+      let pending!: Promise<void>
+      act(() => {
+        pending = useChatStore.getState().send('biblioteca')
+      })
+      act(() => onDelta('La Bibl'))
+      d.reject(new Error('cortado'))
+      await act(() => pending)
+      sendChatQuery.mockResolvedValueOnce(reply())
+      await act(() => useChatStore.getState().send('otra'))
+      expect(sentHistory.mock.calls.at(-1)![0]).toEqual([{ role: 'user', text: 'biblioteca' }])
+    })
+  })
+
+  describe('RF-43.16: el texto se muestra a ritmo constante', () => {
+    const shown = () => useChatStore.getState().messages.find((m) => m.role === 'assistant')
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    async function start() {
+      const d = deferred<ChatResponse>()
+      sendChatQuery.mockReturnValue(d.promise)
+      let pending!: Promise<void>
+      act(() => {
+        pending = useChatStore.getState().send('biblioteca')
+      })
+      return { d, finish: () => act(() => pending) }
+    }
+
+    it('un trozo grande no aparece de golpe: sale a unos 70 caracteres por segundo', async () => {
+      const { d, finish } = await start()
+      const text = 'La Biblioteca Central queda en la Av. Amézaga 375, frente a la Plaza Cívica.' // 77 caracteres
+      act(() => onDelta(text))
+      const first = shown()!.text.length
+      expect(first).toBeGreaterThan(0)
+      expect(first).toBeLessThan(5)
+      await act(() => vi.advanceTimersByTimeAsync(300))
+      expect(shown()!.text.length).toBeGreaterThan(15)
+      expect(shown()!.text.length).toBeLessThan(40)
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+      expect(shown()!.text).toBe(text)
+      d.resolve(reply({ answer: text }))
+      await finish()
+    })
+
+    it('si se acumula mucho texto, acelera para no ir más de ~1,5 s por detrás', async () => {
+      const { d, finish } = await start()
+      act(() => onDelta('x'.repeat(1000)))
+      await act(() => vi.advanceTimersByTimeAsync(1600))
+      expect(shown()!.text.length).toBeGreaterThan(600)
+      d.resolve(reply({ answer: 'x'.repeat(1000) }))
+      await act(() => vi.runAllTimersAsync())
+      await finish()
+    })
+
+    it('las tarjetas y el fin de la respuesta esperan a que se haya mostrado todo', async () => {
+      const { d, finish } = await start()
+      act(() => onDelta('La Biblioteca Central queda aquí.'))
+      const places = [{ id: 'biblioteca-central', name: 'Biblioteca Central' }]
+      d.resolve(reply({ answer: 'La Biblioteca Central queda aquí. Toca "Ver en mapa".', locations: places }))
+      await act(() => vi.advanceTimersByTimeAsync(60))
+      expect(useChatStore.getState().status).toBe('sending')
+      expect(shown()).toMatchObject({ places: [], state: 'streaming' })
+      await act(() => vi.runAllTimersAsync())
+      await finish()
+      expect(useChatStore.getState().status).toBe('idle')
+      expect(shown()).toEqual(expect.objectContaining({ text: 'La Biblioteca Central queda aquí. Toca "Ver en mapa".', places }))
+      expect(shown()).not.toHaveProperty('state')
+    })
+
+    it('si se corta, muestra de una vez todo lo recibido y lo marca incompleto', async () => {
+      const { d, finish } = await start()
+      act(() => onDelta('La Biblioteca Central queda en la Av. Amézaga'))
+      d.reject(new ApiError('network', 'cortado'))
+      await finish()
+      expect(shown()).toMatchObject({ text: 'La Biblioteca Central queda en la Av. Amézaga', state: 'incomplete' })
+    })
+
+    it('con «reducir movimiento» el texto aparece al instante', async () => {
+      const matchMedia = vi.fn().mockReturnValue({ matches: true })
+      vi.stubGlobal('matchMedia', matchMedia)
+      const { d, finish } = await start()
+      act(() => onDelta('La Biblioteca Central queda aquí.'))
+      expect(shown()!.text).toBe('La Biblioteca Central queda aquí.')
+      expect(matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)')
+      d.resolve(reply())
+      await finish()
+      vi.unstubAllGlobals()
+    })
+
+    it('no parte un emoji en dos', async () => {
+      const { d, finish } = await start()
+      act(() => onDelta('ab😀cd'))
+      for (let i = 0; i < 4; i++) {
+        expect(shown()!.text).not.toMatch(/[\uD800-\uDBFF]$/)
+        await act(() => vi.advanceTimersByTimeAsync(30))
+      }
+      d.resolve(reply({ answer: 'ab😀cd' }))
+      await act(() => vi.runAllTimersAsync())
+      await finish()
     })
   })
 })

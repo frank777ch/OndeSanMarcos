@@ -14,12 +14,16 @@ export function MessageList() {
   const status = useChatStore((s) => s.status)
   const error = useChatStore((s) => s.error)
   const listRef = useRef<HTMLDivElement>(null)
+  const last = messages.at(-1)
+  /** Hay una respuesta escribiéndose (HU-43). */
+  const writing = last?.role === 'assistant' && last.state === 'streaming'
 
-  // Mi propia pregunta siempre baja al final; una respuesta solo si ya estaba abajo.
+  // Mi propia pregunta siempre baja al final; una respuesta solo si ya estaba abajo. El largo del
+  // último texto cuenta como cambio: la lista sigue a una respuesta que crece (RF-43.7).
   const { away, onScroll, scrollToBottom } = useStickToBottom(
     listRef,
-    `${messages.length}:${status}`,
-    messages.at(-1)?.role === 'user',
+    `${messages.length}:${status}:${last?.text.length ?? 0}`,
+    last?.role === 'user',
   )
 
   return (
@@ -28,6 +32,8 @@ export function MessageList() {
         ref={listRef}
         role="log"
         aria-live="polite"
+        // Mientras se escribe, los lectores de pantalla esperan a que termine para anunciarla (RF-43.8).
+        aria-busy={writing}
         aria-label="Conversación"
         onScroll={onScroll}
         className="h-full overflow-y-auto"
@@ -40,10 +46,11 @@ export function MessageList() {
             m.role === 'user' ? (
               <UserMessage key={m.id} text={m.text} />
             ) : (
-              <AssistantMessage key={m.id} text={m.text} places={m.places} />
+              <AssistantMessage key={m.id} text={m.text} places={m.places} state={m.state} />
             ),
           )}
-          {status === 'sending' && <TypingIndicator />}
+          {/* «escribiendo…» hasta que llega el primer trozo; desde ahí se ve el mensaje (RF-43.2). */}
+          {status === 'sending' && !writing && <TypingIndicator />}
           {status === 'error' && error && <ChatError message={error} />}
         </div>
       </div>

@@ -21,7 +21,7 @@ backend/
 ├── app/
 │   ├── main.py            # FastAPI: /health + router del chat
 │   ├── config.py          # Settings (pydantic-settings): RAG_USE_MOCK, top_k, umbral, DATABASE_URL...
-│   ├── api/chat.py        # POST /api/chat  → motor RAG
+│   ├── api/chat.py        # POST /api/chat y /api/chat/stream (por partes) → motor RAG
 │   ├── schemas/chat.py    # ChatRequest (con history) / ChatTurn / ChatResponse / LocationResult / Coordinate
 │   ├── knowledge/         # base de conocimiento
 │   │   ├── places.py      #   lugares del campus (37, espejo del front)
@@ -337,10 +337,22 @@ Tablas `usage_events` y `chat_logs` (migración V14). Guardan el uso **anónimo*
 | Método | Ruta | Body | Respuesta |
 |--------|------|------|-----------|
 | `POST` | `/api/chat` | `{ "query": string, "history"?: ChatTurn[] }` | `{ "answer", "locations": LocationResult[], "draw_route": bool, "destination": Coordinate? }` |
+| `POST` | `/api/chat/stream` | igual que `/api/chat` | NDJSON: `{"type":"delta","text"}`…, `{"type":"done","response": <la de /api/chat>}` o `{"type":"error","message"}` |
 | `GET`  | `/health` | — | `{ "status": "ok", ... }` |
 
 `LocationResult = { id, name, schedule? }` · `Coordinate = { latitude, longitude }` ·
 `ChatTurn = { role: "user" | "assistant", text }`.
+
+**Respuesta por partes (HU-43).** `POST /api/chat/stream` recibe el mismo cuerpo, con los mismos
+límites, y responde una línea JSON por evento (`application/x-ndjson`): un `delta` por cada trozo
+que redacta el LLM y, al final, `done` con la misma respuesta que daría `/api/chat`. El texto final
+manda sobre la suma de los trozos.
+- Las respuestas sin LLM (fuera de tema, sin información, `RAG_USE_MOCK`) llegan en un solo `delta`.
+- Todo lo previo a redactar (seguimiento, guardrails, búsqueda) se hace antes de empezar, así que la base vacía o la IA sin configurar siguen dando 503 en JSON.
+- Si el LLM falla a mitad, llega `error` con un mensaje legible y la consulta se registra como `error`.
+- Cabeceras `Cache-Control: no-cache` y `X-Accel-Buffering: no`, para que ningún proxy junte el flujo.
+
+La web usa solo este endpoint. `/api/chat` se mantiene igual.
 
 **Preguntas de seguimiento (HU-42).** `history` son los últimos mensajes de la conversación
 abierta (como mucho 6, de 1 a 2000 caracteres cada uno; si no, 422). Con ellos el motor

@@ -6,7 +6,10 @@ import { ChatPage } from './ChatPage'
 import { seedPlaces } from '@/test/fixtures/places'
 
 const sendChatQuery = vi.fn()
-vi.mock('@/services/api/chatApi', () => ({ sendChatQuery: (q: string) => sendChatQuery(q) }))
+vi.mock('@/services/api/chatApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/api/chatApi')>()),
+  sendChatQuery: (q: string) => sendChatQuery(q),
+}))
 
 const page = () => (
   <MemoryRouter>

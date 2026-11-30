@@ -9,7 +9,7 @@ enchufan en la misma interfaz `LLMProvider`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Protocol
 
 from app.events.timeutil import describe_today
@@ -96,6 +96,10 @@ class LLMProvider(Protocol):
 
     def generate(self, query: str, contexts: list[str], history: Sequence[Turn] = ()) -> str: ...
 
+    def generate_stream(self, query: str, contexts: list[str], history: Sequence[Turn] = ()) -> Iterator[str]:
+        """Lo mismo que `generate`, en trozos a medida que se redacta (HU-43)."""
+        ...
+
     def rewrite_question(self, query: str, history: Sequence[Turn]) -> str | None:
         """La pregunta reescrita para que se entienda sola, o `None` si el proveedor no reescribe."""
         ...
@@ -115,6 +119,10 @@ class TemplateLLM:
         # Se ancla al fragmento más relevante (primero) para no "alucinar".
         return relevant[0]
 
+    def generate_stream(self, query: str, contexts: list[str], history: Sequence[Turn] = ()) -> Iterator[str]:
+        """Sin modelo, la respuesta llega en un solo trozo (RF-43.4)."""
+        yield self.generate(query, contexts, history)
+
     def rewrite_question(self, query: str, history: Sequence[Turn]) -> str | None:
         """Sin modelo no se reescribe: el motor usa la regla de respaldo (RF-42.10)."""
         return None
@@ -126,9 +134,18 @@ class _ChatLLM:
     def _complete(self, system: str, prompt: str, *, max_tokens: int, temperature: float) -> str:
         raise NotImplementedError
 
+    def _stream(self, system: str, prompt: str, *, max_tokens: int, temperature: float) -> Iterator[str]:
+        raise NotImplementedError
+
     def generate(self, query: str, contexts: list[str], history: Sequence[Turn] = ()) -> str:
         prompt = build_prompt(query, contexts, history=history)
         return self._complete(SYSTEM_PROMPT, prompt, max_tokens=600, temperature=0.2)
+
+    def generate_stream(self, query: str, contexts: list[str], history: Sequence[Turn] = ()) -> Iterator[str]:
+        prompt = build_prompt(query, contexts, history=history)
+        for text in self._stream(SYSTEM_PROMPT, prompt, max_tokens=600, temperature=0.2):
+            if text:
+                yield text
 
     def rewrite_question(self, query: str, history: Sequence[Turn]) -> str | None:
         prompt = build_rewrite_prompt(query, history)
@@ -165,6 +182,21 @@ class OpenAILLM(_ChatLLM):
         )
         return (response.choices[0].message.content or "").strip()
 
+    def _stream(self, system: str, prompt: str, *, max_tokens: int, temperature: float) -> Iterator[str]:  # pragma: no cover
+        chunks = self._client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=temperature,
+            max_tokens=max_tokens,
+            stream=True,
+        )
+        for chunk in chunks:
+            if chunk.choices:
+                yield chunk.choices[0].delta.content or ""
+
 
 class AnthropicLLM(_ChatLLM):
     """Proveedor real basado en la API de Anthropic (Messages).
@@ -195,6 +227,16 @@ class AnthropicLLM(_ChatLLM):
         parts = [block.text for block in message.content if block.type == "text"]
         return "".join(parts).strip()
 
+    def _stream(self, system: str, prompt: str, *, max_tokens: int, temperature: float) -> Iterator[str]:  # pragma: no cover
+        with self._client.messages.stream(
+            model=self._model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            system=system,
+            messages=[{"role": "user", "content": prompt}],
+        ) as stream:
+            yield from stream.text_stream
+
 
 class GeminiLLM(_ChatLLM):
     """Proveedor real basado en la API de Google Gemini (AI Studio).
@@ -215,18 +257,29 @@ class GeminiLLM(_ChatLLM):
         self._client = genai.Client(api_key=api_key)
         self._model = model
 
-    def _complete(self, system: str, prompt: str, *, max_tokens: int, temperature: float) -> str:  # pragma: no cover
+    def _config(self, system: str, max_tokens: int, temperature: float):  # pragma: no cover
         from google.genai import types
 
+        return types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=temperature,
+            max_output_tokens=max_tokens,
+            # Sin «thinking»: en gemini-2.5-flash consume el tope de salida y la respuesta sale cortada.
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
+        )
+
+    def _complete(self, system: str, prompt: str, *, max_tokens: int, temperature: float) -> str:  # pragma: no cover
         response = self._client.models.generate_content(
             model=self._model,
             contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system,
-                temperature=temperature,
-                max_output_tokens=max_tokens,
-                # Sin «thinking»: en gemini-2.5-flash consume el tope de salida y la respuesta sale cortada.
-                thinking_config=types.ThinkingConfig(thinking_budget=0),
-            ),
+            config=self._config(system, max_tokens, temperature),
         )
         return (response.text or "").strip()
+
+    def _stream(self, system: str, prompt: str, *, max_tokens: int, temperature: float) -> Iterator[str]:  # pragma: no cover
+        for chunk in self._client.models.generate_content_stream(
+            model=self._model,
+            contents=prompt,
+            config=self._config(system, max_tokens, temperature),
+        ):
+            yield chunk.text or ""

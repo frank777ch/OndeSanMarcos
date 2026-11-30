@@ -247,3 +247,91 @@ describe('apiClient · administración (HU-31)', () => {
     expect(fetchMock.mock.calls[1][1].cache).toBeUndefined()
   })
 })
+
+describe('apiClient.postStream (HU-43)', () => {
+  const fetchMock = vi.fn()
+  const encoder = new TextEncoder()
+
+  /** Respuesta cuyo cuerpo se va llenando desde el test. */
+  function streamResponse() {
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) })
+    return {
+      response: new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } }),
+      push: (text: string) => controller.enqueue(encoder.encode(text)),
+      close: () => controller.close(),
+      fail: (error: unknown) => controller.error(error),
+    }
+  }
+
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock))
+  afterEach(() => {
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('RF-43.1: entrega cada línea JSON en orden, aunque una línea llegue partida en dos trozos', async () => {
+    const s = streamResponse()
+    fetchMock.mockResolvedValue(s.response)
+    const lines: unknown[] = []
+    const done = apiClient.postStream('/api/chat/stream', { query: 'hola' }, (v) => lines.push(v))
+    s.push('{"type":"delta","text":"Ho')
+    s.push('la"}\n{"type":"done"}\n')
+    s.close()
+    await done
+    expect(lines).toEqual([{ type: 'delta', text: 'Hola' }, { type: 'done' }])
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('http://api.test/api/chat/stream')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ query: 'hola' })
+  })
+
+  it('RF-43.9: un error HTTP antes de empezar da el mismo ApiError que una petición normal', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ detail: 'vacía' }, { status: 503 }))
+    const error = await failure(apiClient.postStream('/api/chat/stream', {}, () => {}))
+    expect(error.kind).toBe('http')
+    expect(error.status).toBe(503)
+    expect(error.message).toBe(userMessageFor('http', 503))
+  })
+
+  it('RF-43.10: un corte de red a mitad da un error de red', async () => {
+    const s = streamResponse()
+    fetchMock.mockResolvedValue(s.response)
+    const lines: unknown[] = []
+    const done = apiClient.postStream('/api/chat/stream', {}, (v) => lines.push(v))
+    s.push('{"type":"delta","text":"Hola"}\n')
+    await vi.waitFor(() => expect(lines).toHaveLength(1))
+    s.fail(new TypeError('network'))
+    const error = await failure(done)
+    expect(error.kind).toBe('network')
+    expect(lines).toEqual([{ type: 'delta', text: 'Hola' }])
+  })
+
+  it('RF-43.12: sin datos durante el tiempo de inactividad se corta; los trozos reinician el tiempo', async () => {
+    vi.useFakeTimers()
+    const s = streamResponse()
+    fetchMock.mockImplementation((_url, init: RequestInit) => {
+      init.signal?.addEventListener('abort', () => s.fail(new DOMException('aborted', 'AbortError')))
+      return Promise.resolve(s.response)
+    })
+    const lines: unknown[] = []
+    const done = apiClient.postStream('/api/chat/stream', {}, (v) => lines.push(v), { idleMs: 1000 })
+    const result = failure(done)
+    await vi.advanceTimersByTimeAsync(800)
+    s.push('{"n":1}\n')
+    await vi.advanceTimersByTimeAsync(800) // 1600 ms en total, pero solo 800 desde el último trozo
+    expect(lines).toEqual([{ n: 1 }])
+    await vi.advanceTimersByTimeAsync(300)
+    expect((await result).kind).toBe('timeout')
+  })
+
+  it('una línea que no es JSON da un error de respuesta inválida', async () => {
+    const s = streamResponse()
+    fetchMock.mockResolvedValue(s.response)
+    const done = apiClient.postStream('/api/chat/stream', {}, () => {})
+    s.push('no es json\n')
+    s.close()
+    expect((await failure(done)).kind).toBe('invalid')
+  })
+})

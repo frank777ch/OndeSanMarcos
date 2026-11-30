@@ -44,8 +44,19 @@ export function buildMockResponse(query: string): ChatResponse {
   return { answer, locations, drawRoute: false, destination: null }
 }
 
-export function mockChatQuery(query: string): Promise<ChatResponse> {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve(buildMockResponse(query)), MOCK_DELAY_MS)
-  })
+/** Pausa entre palabras de la respuesta simulada, para que también se vea escribirse (HU-43). */
+export const MOCK_WORD_MS = 40
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Respuesta simulada: tras `MOCK_DELAY_MS` entrega el texto palabra a palabra y luego la completa. */
+export async function mockChatQuery(query: string, onDelta: (text: string) => void = () => {}): Promise<ChatResponse> {
+  await wait(MOCK_DELAY_MS)
+  const response = buildMockResponse(query)
+  const words = response.answer.split(/(?<= )/)
+  for (const [i, word] of words.entries()) {
+    if (i > 0) await wait(MOCK_WORD_MS)
+    onDelta(word)
+  }
+  return response
 }

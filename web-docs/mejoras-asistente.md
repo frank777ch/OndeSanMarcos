@@ -4,18 +4,20 @@ Revisión del asistente RAG (`backend/app/rag/` y `web/src/features/chat/`) hech
 
 ## Resumen
 
-| # | Mejora | Tipo | Impacto | Esfuerzo | Historia relacionada |
-|---|---|---|---|---|---|
-| 1 | Recordar la conversación | Falla hoy | Alto | Medio | ✅ HU-42 |
-| 2 | Guardrails que no rechacen preguntas válidas | Falla hoy | Alto | Bajo | Nueva |
-| 3 | Límite de peticiones en `/api/chat` | Riesgo | Alto | Bajo | Nueva |
-| 4 | «¿Cómo llego?» traza la ruta | Falla hoy | Medio | Bajo | HU-14 |
-| 5 | Respuestas en streaming | Experiencia | Medio | Medio | Nueva |
-| 6 | Preguntas sugeridas | Experiencia | Medio | Bajo | HU-06 |
-| 7 | Eventos por fecha («¿qué hay hoy?») | Falla hoy | Medio | Medio | HU-34 |
-| 8 | 👍/👎 en cada respuesta | Experiencia | Medio | Bajo | Nueva (quedó fuera de HU-41) |
-| 9 | Caché de respuestas | Costo | Bajo | Bajo | Nueva |
-| 10 | Más de un lugar por respuesta | Calidad | Bajo | Bajo | Nueva |
+| # | Mejora | Tipo | Impacto | Esfuerzo | Historia | Estado |
+|---|---|---|---|---|---|---|
+| 1 | Recordar la conversación | Falla hoy | Alto | Medio | HU-42 | ✅ Hecha |
+| 2 | Guardrails que no rechacen preguntas válidas | Falla hoy | Alto | Bajo | Nueva | ⬜ Pendiente |
+| 3 | Límite de peticiones en `/api/chat` | Riesgo | Alto | Bajo | Nueva | ⬜ Pendiente |
+| 4 | «¿Cómo llego?» traza la ruta | Falla hoy | Medio | Bajo | HU-14 | ⬜ Pendiente |
+| 5 | Respuestas en streaming | Experiencia | Medio | Medio | HU-43 | ✅ Hecha |
+| 6 | Preguntas sugeridas | Experiencia | Medio | Bajo | HU-06 | ⬜ Pendiente |
+| 7 | Eventos por fecha («¿qué hay hoy?») | Falla hoy | Medio | Medio | HU-34 | ⬜ Pendiente |
+| 8 | 👍/👎 en cada respuesta | Experiencia | Medio | Bajo | Nueva (quedó fuera de HU-41) | ⬜ Pendiente |
+| 9 | Caché de respuestas | Costo | Bajo | Bajo | Nueva | ⬜ Pendiente |
+| 10 | Más de un lugar por respuesta | Calidad | Bajo | Bajo | Nueva | ⬜ Pendiente |
+
+Estados: ⬜ pendiente · 🚧 en curso · ✅ hecha. Al cerrar una historia se actualiza aquí.
 
 **Orden recomendado:** 1, 2 y 3 primero. La 1 y la 2 son las que más respuestas malas van a dar con usuarios reales, y la 3 protege la cuota de Gemini antes de abrir la web al público. Después la 4, porque el backend ya hace la mitad del trabajo.
 
@@ -94,6 +96,8 @@ La segunda pregunta no nombra ningún lugar ni término del campus, así que los
 ## Mejoras de experiencia
 
 ### 5. Respuestas en streaming
+
+> ✅ Hecha en HU-43 (`spec/HU-43/`).
 
 **Qué pasa.** La web espera la respuesta completa. Con Gemini tarda entre 1 y 4 s; con los datos simulados de HU-41, la latencia de las preguntas respondidas va de 0,6 a 4,2 s. Durante ese tiempo solo se ve el indicador de «escribiendo».
 

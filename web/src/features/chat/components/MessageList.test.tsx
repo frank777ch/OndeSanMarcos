@@ -25,7 +25,8 @@ function layout(el: HTMLElement, { scrollHeight, clientHeight }: { scrollHeight:
 }
 
 const user = (id: string, text: string): ChatMessage => ({ id, role: 'user', text })
-const bot = (id: string, text: string): ChatMessage => ({ id, role: 'assistant', text, places: [] })
+type AssistantMsg = Extract<ChatMessage, { role: 'assistant' }>
+const bot = (id: string, text: string): AssistantMsg => ({ id, role: 'assistant', text, places: [] })
 
 describe('MessageList', () => {
   beforeEach(() => {
@@ -114,5 +115,67 @@ describe('MessageList', () => {
     fireEvent.scroll(log())
     act(() => setChat({ messages: [bot('1', 'uno'), user('2', 'nueva')], status: 'sending' }))
     expect(log().scrollTop).toBe(2000)
+  })
+
+  describe('HU-43: respuesta por partes', () => {
+    const writing = (text: string): AssistantMsg => ({ id: 'w', role: 'assistant', text, places: [], state: 'streaming' })
+
+    it('RF-43.2: «escribiendo…» hasta el primer trozo; luego se ve el mensaje', () => {
+      setChat({ messages: [user('1', 'hola')], status: 'sending' })
+      renderList()
+      expect(screen.getByRole('status')).toHaveTextContent('escribiendo…')
+      act(() => setChat({ messages: [user('1', 'hola'), writing('La Biblio')], status: 'sending' }))
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(screen.getByText('La Biblio')).toBeInTheDocument()
+    })
+
+    it('RF-43.8: la conversación está ocupada mientras se escribe y libre al terminar', () => {
+      setChat({ messages: [user('1', 'hola'), writing('La')], status: 'sending' })
+      renderList()
+      expect(log()).toHaveAttribute('aria-busy', 'true')
+      act(() => setChat({ messages: [user('1', 'hola'), bot('w', 'La Biblioteca.')], status: 'idle' }))
+      expect(log()).toHaveAttribute('aria-busy', 'false')
+    })
+
+    it('RF-43.3: las tarjetas de lugar no aparecen mientras se escribe', () => {
+      const place = { id: 'biblioteca-central', name: 'Biblioteca Central Pedro Zulen' }
+      setChat({ messages: [user('1', 'hola'), { ...writing('La'), places: [place] }], status: 'sending' })
+      renderList()
+      expect(screen.queryByRole('button', { name: /Ver en el mapa/ })).not.toBeInTheDocument()
+      act(() => setChat({ messages: [user('1', 'hola'), { ...bot('w', 'La Biblioteca.'), places: [place] }], status: 'idle' }))
+      expect(screen.getByRole('button', { name: /Ver en el mapa/ })).toBeInTheDocument()
+    })
+
+    it('RF-43.10: una respuesta cortada se marca como incompleta', () => {
+      setChat({
+        messages: [user('1', 'hola'), { ...writing('La Biblio'), state: 'incomplete' }],
+        status: 'error',
+        error: 'La respuesta se cortó. Inténtalo de nuevo.',
+      })
+      renderList()
+      expect(screen.getByText(/respuesta incompleta/)).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('La respuesta se cortó')
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    })
+
+    it('RF-43.7: al final de la lista, la sigue a medida que el texto crece', () => {
+      setChat({ messages: [user('1', 'hola'), writing('La')], status: 'sending' })
+      renderList()
+      layout(log(), { scrollHeight: 900, clientHeight: 400 })
+      act(() => setChat({ messages: [user('1', 'hola'), writing('La Biblioteca Central queda')], status: 'sending' }))
+      expect(log().scrollTop).toBe(900)
+    })
+
+    it('RF-43.7: si subió a releer, el texto que crece no lo mueve', () => {
+      setChat({ messages: [user('1', 'hola'), writing('La')], status: 'sending' })
+      renderList()
+      layout(log(), { scrollHeight: 2000, clientHeight: 400 })
+      log().scrollTop = 300
+      fireEvent.scroll(log())
+      layout(log(), { scrollHeight: 2400, clientHeight: 400 })
+      act(() => setChat({ messages: [user('1', 'hola'), writing('La Biblioteca Central queda')], status: 'sending' }))
+      expect(log().scrollTop).toBe(300)
+      expect(screen.getByRole('button', { name: 'Ir al último mensaje' })).toBeInTheDocument()
+    })
   })
 })

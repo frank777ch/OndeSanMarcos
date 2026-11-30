@@ -59,3 +59,7 @@ def test_prompt_de_reescritura():
 
 def test_rf_42_10_template_llm_no_reescribe():
     assert TemplateLLM().rewrite_question("¿y a qué hora abre?", [("user", "biblioteca")]) is None
+
+
+def test_rf_43_4_template_llm_redacta_en_un_solo_trozo():
+    assert list(TemplateLLM().generate_stream("q", ["  primer fragmento  ", "segundo"])) == ["primer fragmento"]
