@@ -48,6 +48,7 @@
 | HU-42 | El asistente entiende preguntas de seguimiento | ✅ Hecha |
 | HU-43 | Respuestas del asistente mientras se escriben | ✅ Hecha |
 | HU-44 | Tarjetas de todos los lugares que nombra la respuesta | ✅ Hecha |
+| HU-45 | El asistente no rechaza preguntas del campus sin palabras clave | ✅ Hecha |
 
 **Avance: 20 de 35 historias hechas.** HU-22 a HU-35 tienen ID alto para no renumerar. Orden propuesto para los datos: HU-22 → 27 → 28 → 29 → 30 → 31 (lugares) y luego HU-32 → 33 → 34 → 35 (eventos); conviene terminarlos antes de HU-20. Al cerrar una historia hay que actualizar esta tabla y el ✅ de su título más abajo.
 
@@ -66,7 +67,7 @@ Estados: ⬜ pendiente · ✅ hecha
 | Épica | Historias |
 |---|---|
 | Fundación | HU-01 a HU-04 |
-| Asistente | HU-05 a HU-08, HU-42 a HU-44 |
+| Asistente | HU-05 a HU-08, HU-42 a HU-45 |
 | Mapa | HU-09 a HU-12 |
 | Rutas y ubicación | HU-13 a HU-16 |
 | Extras y cierre | HU-17 a HU-20 |
@@ -144,6 +145,13 @@ Estados: ⬜ pendiente · ✅ hecha
 - Fuera de alcance: lugares que la respuesta menciona sin nombrarlos («el comedor de al lado»); móvil (HU-21).
 - Depende de: HU-05, HU-29 y HU-43.
 - **Aceptación:** una respuesta que nombra la Biblioteca Central y el Comedor Universitario muestra las dos tarjetas; los mensajes fijos («No tengo esa información… como el Rectorado») no muestran tarjetas.
+
+### HU-45 · El asistente no rechaza preguntas del campus sin palabras clave ✅
+**Como** visitante, **quiero** que el asistente responda preguntas del campus aunque no use sus palabras exactas («¿dónde puedo almorzar?») **para** no recibir «solo puedo ayudarte con temas de la UNMSM» cuando sí pregunto por la universidad.
+- Si la pregunta no tiene palabras del campus, se busca igual en la información oficial; si hay algo suficientemente parecido, se responde; si no, se declina como hoy.
+- Fuera de alcance: eventos por fecha («¿qué hay hoy?», HU-34); límite de peticiones (`mejoras-asistente.md`, punto 3); móvil (HU-21).
+- Depende de: HU-05, HU-42 y HU-41 (para medir el efecto).
+- **Aceptación:** «¿dónde puedo almorzar?» se responde con el comedor; «receta de ceviche» y «¿quién ganó el partido de ayer?» siguen declinándose.
 
 ---
 

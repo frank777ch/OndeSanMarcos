@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     # mejor coincidencia legítima más baja observada (~0.63). El antiguo 0.12
     # estaba calibrado para el mock bag-of-words y no filtraba nada en producción.
     rag_score_threshold: float = 0.55
+    # Umbral para admitir una pregunta sin palabras del campus (HU-45): se busca igual y se acepta
+    # si el mejor fragmento publicado llega a este valor. Nunca se usa por debajo de
+    # `rag_score_threshold`. Se calibra con `./scripts/dev.sh calibrate-scope` (preguntas de
+    # `app/rag/scope_examples.json`); hay que recalibrar si cambia el modelo de embeddings.
+    # Calibrado el 2026-11-30 con gemini-embedding-001 (768d): las ajenas llegan hasta 0.599 y las
+    # del campus van de 0.584 a 0.702. Con 0.61 no se admite ninguna ajena y sí 16 de 22 del campus.
+    rag_admit_threshold: float = 0.61
 
     # --- Pipeline de ingesta ---
     # Tamaño y solapamiento (en caracteres) de cada fragmento al trocear.

@@ -9,6 +9,10 @@ una pregunta sobre la Biblioteca Central.
    de reescribir, y eso no debe entrar a los guardrails como pregunta.
 3. Si no hay LLM que reescriba o falla (RF-42.9, 42.10), una regla simple: si la pregunta parece de
    seguimiento, hereda el último lugar nombrado en la conversación.
+
+El LLM también puede decir que la pregunta no es de la universidad (HU-45): entonces se devuelve
+`OFF_TOPIC` y el motor la declina sin buscar. Sin esto, «receta de ceviche» después de hablar de
+cafeterías se «completaba» con una cafetería y pasaba los guardrails por el nombre.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from collections.abc import Sequence
 
 from app.knowledge.places import CampusPlace, normalize
 from app.places.directory import PlaceDirectory
-from app.rag.llm import LLMProvider, Turn
+from app.rag.llm import OFF_TOPIC_MARKER, LLMProvider, Turn
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +34,17 @@ FOLLOWUP_MAX_WORDS = 4
 
 _WORD = re.compile(r"\w+")
 
+OFF_TOPIC = object()
+"""Lo que devuelve `resolve_question` cuando el LLM dice que la pregunta no es de la universidad."""
+
 
 def resolve_question(
     query: str,
     history: Sequence[Turn],
     places: PlaceDirectory,
     llm: LLMProvider,
-) -> str:
-    """La pregunta que usa el motor: la original o la reescrita con la conversación."""
+) -> str | object:
+    """La pregunta que usa el motor (la original o la reescrita), u `OFF_TOPIC`."""
     if not history or places.find(query):
         return query
     try:
@@ -48,11 +55,13 @@ def resolve_question(
     return rewritten or _inherit_place(query, history, places)
 
 
-def _valid_rewrite(text: str | None) -> str | None:
-    """La reescritura limpia, o `None` si no parece una pregunta."""
+def _valid_rewrite(text: str | None) -> str | object | None:
+    """La reescritura limpia, `OFF_TOPIC`, o `None` si no parece una pregunta."""
     if not text:
         return None
     clean = text.strip().strip('"«»“”').strip()
+    if clean.strip(" .*`").upper() == OFF_TOPIC_MARKER:
+        return OFF_TOPIC
     if not clean or "\n" in clean or len(clean) > MAX_REWRITE_CHARS:
         return None
     return clean

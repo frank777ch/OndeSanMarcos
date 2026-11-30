@@ -100,3 +100,4 @@ Resueltas el 2026-11-30: se aceptan las cuatro propuestas.
 - 2026-11-30 · Preguntas resueltas (se aceptan las propuestas); spec aprobada.
 - 2026-11-30 · Código implementado y probado (backend con integración y web). Pendiente la verificación manual con Gemini real (T14).
 - 2026-11-30 · Verificación manual hecha (escenarios 1 a 4 con Gemini real y escenario 7 en el panel). Historia cerrada.
+- 2026-11-30 · HU-45 (RF-45.11): la reescritura puede responder `FUERA_DE_TEMA` y el motor declina la pregunta. Antes, «receta de ceviche» tras hablar de cafeterías se completaba con una cafetería y pasaba los guardrails.

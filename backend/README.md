@@ -51,7 +51,7 @@ Pipeline de una consulta:
 ```mermaid
 flowchart LR
     q["POST /api/chat<br/>{ query, history? }"] --> f["Seguimiento (HU-42)<br/>pregunta que se entiende sola"]
-    f --> g{"Guardrails<br/>¿tema UNMSM?<br/>(léxico + raíces)"}
+    f --> g{"Guardrails<br/>¿tema UNMSM?<br/>(léxico + raíces,<br/>o búsqueda ≥ umbral de admisión)"}
     g -->|No| d["Declina"]
     g -->|Sí| r["Retriever<br/>pgvector (Postgres)<br/>+ embeddings Gemini"]
     r --> p["Detección de lugares<br/>(keywords + mejor doc)"]
@@ -343,6 +343,20 @@ Tablas `usage_events` y `chat_logs` (migración V14). Guardan el uso **anónimo*
 
 `LocationResult = { id, name, schedule? }` · `Coordinate = { latitude, longitude }` ·
 `ChatTurn = { role: "user" | "assistant", text }`.
+
+**Preguntas sin palabras del campus (HU-45).** Si la pregunta no pasa los guardrails por palabras
+(vocabulario, raíces o lugares), igual se busca en la información oficial. Se admite si el mejor
+fragmento publicado llega a `RAG_ADMIT_THRESHOLD`, que nunca baja de `RAG_SCORE_THRESHOLD`. Si no
+llega, se responde el mensaje de fuera de tema. La misma búsqueda sirve para responder. Así,
+«¿dónde puedo almorzar?» llega al comedor, y «receta de ceviche» se sigue declinando.
+
+Con conversación abierta, la reescritura de HU-42 también puede responder `FUERA_DE_TEMA` (el prompt trae ejemplos): la pregunta se declina sin buscar. Así «receta de ceviche» después de hablar de cafeterías no se completa con una cafetería.
+
+El umbral se calibra con `./scripts/dev.sh calibrate-scope`. El comando busca las preguntas de
+`app/rag/scope_examples.json` (del campus y ajenas, ninguna pasa por palabras) con los embeddings
+configurados, muestra el mejor puntaje de cada una y sugiere el umbral; sale con 1 si las listas
+se solapan. No escribe en la base y gasta una consulta de embeddings por pregunta. **Si cambia el
+modelo o la dimensión de los embeddings, hay que recalibrar.**
 
 **Tarjetas de lugar (HU-44).** `locations` lleva, en este orden y sin repetir, hasta 6 lugares:
 1. el destino de la ruta, si la hay;

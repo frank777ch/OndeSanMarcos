@@ -7,7 +7,7 @@ Revisión del asistente RAG (`backend/app/rag/` y `web/src/features/chat/`) hech
 | # | Mejora | Tipo | Impacto | Esfuerzo | Historia | Estado |
 |---|---|---|---|---|---|---|
 | 1 | Recordar la conversación | Falla hoy | Alto | Medio | HU-42 | ✅ Hecha |
-| 2 | Guardrails que no rechacen preguntas válidas | Falla hoy | Alto | Bajo | Nueva | ⬜ Pendiente |
+| 2 | Guardrails que no rechacen preguntas válidas | Falla hoy | Alto | Bajo | HU-45 | ✅ Hecha |
 | 3 | Límite de peticiones en `/api/chat` | Riesgo | Alto | Bajo | Nueva | ⬜ Pendiente |
 | 4 | «¿Cómo llego?» traza la ruta | Falla hoy | Medio | Bajo | HU-14 | ⬜ Pendiente |
 | 5 | Respuestas en streaming | Experiencia | Medio | Medio | HU-43 | ✅ Hecha |
@@ -47,6 +47,8 @@ La segunda pregunta no nombra ningún lugar ni término del campus, así que los
 **Ojo.** HU-07 («Historial de conversaciones») trata de **volver a conversaciones guardadas**, no de esto. Esta sería una historia nueva.
 
 ### 2. Los guardrails rechazan preguntas válidas
+
+> ✅ Hecha en HU-45 (`spec/HU-45/`). Umbral de admisión 0,61, calibrado con 22 + 22 preguntas. Además, con conversación abierta, la reescritura puede declinar las preguntas ajenas.
 
 **Qué pasa.** `app/rag/guardrails.py` decide si una pregunta es del campus **solo por palabras**: un vocabulario fijo, raíces como `matricul` o `admisi` y las palabras clave de los lugares. Si no aparece ninguna, la pregunta se rechaza **sin llegar a la búsqueda semántica**. Lo único que la salva es nombrar un lugar publicado (`engine.py`, RF-29.14).
 

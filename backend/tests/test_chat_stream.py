@@ -29,9 +29,11 @@ TEXTO = "La Biblioteca Central queda en la Av. Amézaga 375."
 
 
 class _Retriever:
+    """Solo encuentra la biblioteca: lo demás queda bajo cualquier umbral (HU-45)."""
+
     def retrieve(self, query, top_k=4):
         doc = Document(id="place-biblioteca-central", title="Biblioteca", text=TEXTO, place_id="biblioteca-central")
-        return [RetrievedChunk(document=doc, score=0.9)]
+        return [RetrievedChunk(document=doc, score=0.9 if "biblioteca" in query.lower() else 0.1)]
 
 
 class ChunkedLLM(TemplateLLM):

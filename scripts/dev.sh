@@ -26,6 +26,7 @@
 #                      También se ejecuta al hacer `up`. No pisa un image_url ya puesto
 #   psql               abre una consola SQL de la base
 #   stats-demo [--clear] llena el panel de estadísticas con datos de uso simulados (6 semanas; --weeks N).
+#   calibrate-scope   sugiere RAG_ADMIT_THRESHOLD (HU-45) buscando las preguntas de ejemplo con los embeddings reales (unas 40 consultas de embeddings; no escribe nada).
 #                      Vuelve a generarlos desde cero cada vez; --clear los borra. No toca el uso real
 #   db-dump            guarda los datos en backend/db/dumps/ (no llama a Gemini)
 #   db-snapshot        guarda los vectores como migración de Flyway (R__documents_snapshot.sql). Se versiona
@@ -344,6 +345,11 @@ case "$cmd" in
     ensure_db
     ensure_backend_deps
     (cd backend && "$VENV/bin/python" -m app.usage.simulate "$@")
+    ;;
+  calibrate-scope)
+    ensure_db
+    ensure_backend_deps
+    (cd backend && "$VENV/bin/python" -m app.rag.calibrate_scope "$@")
     ;;
   psql)
     docker compose up -d db >/dev/null

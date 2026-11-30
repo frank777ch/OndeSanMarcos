@@ -300,3 +300,135 @@ def test_rf_44_11_por_partes_trae_los_mismos_lugares():
     prepared = engine.prepare("¿dónde puedo almorzar en el campus?")
     result = engine.finish(prepared, "".join(engine.generate_stream(prepared)))
     assert _ids44(result.response) == ["comedor", "cafe-letras"]
+
+
+# --- HU-45: admisión por búsqueda ---------------------------------------------------------------
+
+
+class _ScoredRetriever:
+    """Devuelve un fragmento del comedor con un puntaje fijo y cuenta las llamadas."""
+
+    def __init__(self, score, place_id="comedor"):
+        self.score, self.place_id, self.calls = score, place_id, 0
+
+    def retrieve(self, query, top_k=4):
+        self.calls += 1
+        doc = Document(id="place-comedor", title="Comedor", text="El comedor sirve almuerzos de 12 a 15.", place_id=self.place_id)
+        return [RetrievedChunk(document=doc, score=self.score)]
+
+
+COMEDOR_45 = _lugar("comedor", "Comedor Universitario", ["comedor universitario"])
+
+
+def _engine_45(score, admit=0.70, place_id="comedor"):
+    retriever = _ScoredRetriever(score, place_id)
+    engine = RAGEngine(
+        retriever, TemplateLLM(), score_threshold=0.55, admit_threshold=admit,
+        places=PlaceDirectory(lambda: [COMEDOR_45]),
+    )
+    return engine, retriever
+
+
+def test_rf_45_2_rf_45_9_sin_palabras_del_campus_se_admite_por_busqueda():
+    assert not guardrails.check("¿dónde puedo almorzar?").allowed
+    engine, retriever = _engine_45(0.75)
+    result = engine.answer_with_outcome("¿dónde puedo almorzar?")
+    assert result.outcome == "answered"
+    assert "almuerzos" in result.response.answer
+    assert [loc.id for loc in result.response.locations] == ["comedor"]
+    assert retriever.calls == 1  # la búsqueda de la admisión se reutiliza
+
+
+def test_rf_45_3_bajo_el_umbral_de_admision_se_declina():
+    engine, _ = _engine_45(0.65)  # supera el de relevancia (0,55) pero no el de admisión (0,70)
+    result = engine.answer_with_outcome("receta de ceviche")
+    assert result.outcome == "out_of_scope"
+    assert result.response.answer == guardrails.OUT_OF_SCOPE_MESSAGE
+
+
+def test_rf_45_1_con_palabras_del_campus_no_hace_falta_el_umbral_de_admision():
+    engine, _ = _engine_45(0.60)
+    assert engine.answer_with_outcome("horario de la biblioteca").outcome == "answered"
+
+
+def test_rf_45_4_el_umbral_de_admision_no_baja_del_de_relevancia():
+    engine, _ = _engine_45(0.50, admit=0.30)
+    assert engine.answer_with_outcome("¿dónde puedo almorzar?").outcome == "out_of_scope"
+
+
+def test_rf_45_2_un_fragmento_de_un_lugar_despublicado_no_admite():
+    engine, _ = _engine_45(0.90, place_id="lugar-viejo")
+    assert engine.answer_with_outcome("¿dónde puedo almorzar?").outcome == "out_of_scope"
+
+
+def test_rf_45_4_con_relevancia_mas_alta_la_admision_sube_con_ella():
+    retriever = _ScoredRetriever(0.75)
+    engine = RAGEngine(
+        retriever, TemplateLLM(), score_threshold=0.80, admit_threshold=0.70,
+        places=PlaceDirectory(lambda: [COMEDOR_45]),
+    )
+    # El umbral de admisión se eleva al de relevancia (0,80): no se admite.
+    assert engine.answer_with_outcome("¿dónde puedo almorzar?").outcome == "out_of_scope"
+
+
+def test_rf_45_10_con_la_busqueda_del_modo_sin_ia():
+    from app.config import get_settings
+    from app.rag.providers import build_retriever
+
+    retriever = build_retriever(get_settings())  # bolsa de palabras (RAG_USE_MOCK)
+    pregunta = "¿hay atención médica?"
+    assert not guardrails.check(pregunta).allowed
+    bajo = RAGEngine(retriever, TemplateLLM(), score_threshold=0.55, admit_threshold=0.70)
+    assert bajo.answer_with_outcome(pregunta).outcome == "out_of_scope"
+    alto = RAGEngine(retriever, TemplateLLM(), score_threshold=0.25, admit_threshold=0.25)
+    assert alto.answer_with_outcome(pregunta).outcome == "answered"
+
+
+class _OffTopicLLM(TemplateLLM):
+    def __init__(self, rewrite):
+        self.rewrite = rewrite
+
+    def rewrite_question(self, query, history):
+        return self.rewrite
+
+
+CAFETERIA_45 = _lugar("cafeteria-fii", "Cafetería de la Facultad de Ingeniería Industrial", ["cafetería de ingeniería industrial"])
+HISTORY_45 = [
+    ("user", "¿Dónde puedo almorzar?"),
+    ("assistant", "Puedes almorzar en la Cafetería de la Facultad de Ingeniería Industrial."),
+]
+
+
+def test_rf_45_11_con_conversacion_el_llm_puede_declinar_la_pregunta():
+    retriever = _ScoredRetriever(0.9)
+    engine = RAGEngine(retriever, _OffTopicLLM("FUERA_DE_TEMA"), places=PlaceDirectory(lambda: [CAFETERIA_45]))
+    result = engine.answer_with_outcome("Receta de ceviche", HISTORY_45)
+    assert result.outcome == "out_of_scope"
+    assert result.response.answer == guardrails.OUT_OF_SCOPE_MESSAGE
+    assert result.response.locations == []
+    assert result.understood is None
+    assert retriever.calls == 0  # ni búsqueda ni redacción
+
+
+def test_rf_45_11_sin_la_marca_la_reescritura_sigue_igual():
+    engine = RAGEngine(
+        _ScoredRetriever(0.9, place_id="cafeteria-fii"),
+        _OffTopicLLM("¿A qué hora abre la Cafetería de la Facultad de Ingeniería Industrial?"),
+        places=PlaceDirectory(lambda: [CAFETERIA_45]),
+    )
+    result = engine.answer_with_outcome("¿y a qué hora abre?", HISTORY_45)
+    assert result.outcome == "answered"
+    assert result.understood.startswith("¿A qué hora abre la Cafetería")
+
+
+def test_rf_45_12_tras_una_lista_la_invitacion_va_aparte():
+    directory = PlaceDirectory(lambda: [COMEDOR_45])
+    engine = RAGEngine(_ScoredRetriever(0.9), TemplateLLM(), places=directory)
+    comedor = directory.get("comedor")
+    lista = "Puedes almorzar en:\n- El Comedor Universitario.\n- Otra cafetería."
+    texto = engine._compose(lista, [comedor, comedor])
+    assert texto == lista + '\n\nToca "Ver en mapa" en cualquiera para ubicarlo.'
+    assert engine._compose("Queda al lado.", [comedor]) == 'Queda al lado. Toca "Ver en mapa" para ubicarlo.'
+    assert engine._compose("Pasos:\n1. Entra.", [comedor], draw_route=True).endswith(
+        "1. Entra.\n\nTe guío a Comedor Universitario: trazo la ruta en el mapa."
+    )

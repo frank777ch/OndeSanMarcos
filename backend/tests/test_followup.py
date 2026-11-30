@@ -96,3 +96,21 @@ def test_que_parece_de_seguimiento():
     assert looks_like_followup("y el sábado")
     assert not looks_like_followup("¿Quién ganó el partido de ayer?")
     assert not looks_like_followup("")
+
+
+# --- HU-45: el LLM puede decir que la pregunta no es de la universidad -------------------------
+
+
+def test_rf_45_11_la_marca_fuera_de_tema_devuelve_off_topic():
+    from app.rag.followup import OFF_TOPIC
+
+    for text in ("FUERA_DE_TEMA", " fuera_de_tema. ", "**FUERA_DE_TEMA**"):
+        assert resolve_question("receta de ceviche", HISTORY, PLACES, Rewriter(text)) is OFF_TOPIC
+
+
+def test_rf_45_11_el_prompt_tiene_la_marca_y_ejemplos():
+    from app.rag.llm import OFF_TOPIC_MARKER, REWRITE_PROMPT
+
+    assert OFF_TOPIC_MARKER in REWRITE_PROMPT
+    assert "receta de ceviche" in REWRITE_PROMPT
+    assert "¿y a qué hora abre?" in REWRITE_PROMPT

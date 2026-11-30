@@ -3,7 +3,8 @@
 Pasos:
   0. Seguimiento — con la conversación abierta, la pregunta se convierte en una que se entiende
      sola (HU-42). El resto del pipeline usa esa pregunta.
-  1. Guardrails  — ¿la consulta es del dominio UNMSM? Si no, se declina.
+  1. Guardrails  — ¿la consulta es del dominio UNMSM? Por palabras (vocabulario, raíces, lugares)
+     o, si no las tiene, porque la búsqueda encuentra algo claramente parecido (HU-45).
   2. Recuperación — fragmentos más relevantes del corpus (top-k por coseno).
   3. Detección de lugares — por palabras clave de la consulta y por los
      documentos recuperados (para las tarjetas "Ver en mapa" del frontend).
@@ -13,6 +14,7 @@ Pasos:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -23,7 +25,7 @@ from app.knowledge.places import CampusPlace
 from app.places.directory import PlaceDirectory, get_place_directory, seed_directory
 from app.rag import guardrails
 from app.rag.intent import wants_route
-from app.rag.followup import resolve_question
+from app.rag.followup import OFF_TOPIC, resolve_question
 from app.rag.llm import LLMProvider, Turn
 from app.rag.providers import build_llm_provider, build_retriever
 from app.rag.retriever import RetrievedChunk, SupportsRetrieve
@@ -77,6 +79,7 @@ class RAGEngine:
         *,
         top_k: int = 4,
         score_threshold: float = 0.55,
+        admit_threshold: float | None = None,
         places: PlaceDirectory | None = None,
     ) -> None:
         self._retriever = retriever
@@ -84,6 +87,9 @@ class RAGEngine:
         self._places = places if places is not None else seed_directory()
         self._top_k = top_k
         self._score_threshold = score_threshold
+        # Admitir no puede ser más laxo que responder (RF-45.4). Sin valor, solo se admite por palabras
+        # o con un fragmento sobre el umbral de relevancia.
+        self._admit_threshold = max(admit_threshold or score_threshold, score_threshold)
 
     def answer(self, query: str, history: Sequence[Turn] = ()) -> ChatResponse:
         """Responde una consulta siguiendo el pipeline RAG."""
@@ -107,7 +113,13 @@ class RAGEngine:
         empezar a responder por partes (RF-43.15). Si la respuesta no necesita al LLM, queda en
         `early`.
         """
-        query = resolve_question(original, history, self._places, self._llm)
+        resolved = resolve_question(original, history, self._places, self._llm)
+        if resolved is OFF_TOPIC:
+            # Con la conversación, el LLM vio que la pregunta no es de la universidad (HU-45): se
+            # declina sin buscar ni redactar.
+            response = ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[])
+            return Prepared(original, None, history, early=EngineAnswer(response, "out_of_scope", None))
+        query = str(resolved)
         understood = query if query != original else None
 
         def early(response: ChatResponse, outcome: Outcome) -> Prepared:
@@ -116,18 +128,18 @@ class RAGEngine:
         # Un lugar publicado que la consulta nombra es del dominio aunque su nombre no esté en el
         # vocabulario de los guardrails (RF-29.14). Se evalúa la pregunta entendida (RF-42.5).
         verdict = guardrails.check(query)
-        if not verdict.allowed and not self._places.find(query):
-            return early(ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[]), "out_of_scope")
+        lexical = verdict.allowed or bool(self._places.find(query))
 
         chunks = self._retriever.retrieve(query, self._top_k)
         # Los fragmentos de un lugar despublicado no se usan (RF-29.13).
         published = self._places.published_slugs()
-        relevant = [
-            c
-            for c in chunks
-            if c.score >= self._score_threshold
-            and (c.document.place_id is None or c.document.place_id in published)
-        ]
+        valid = [c for c in chunks if c.document.place_id is None or c.document.place_id in published]
+        # Sin palabras del campus, la pregunta se admite si la información oficial tiene algo
+        # claramente parecido (HU-45, RF-45.2); si no, se declina como antes (RF-45.3). La misma
+        # búsqueda sirve para responder (RF-45.9).
+        if not lexical and not any(c.score >= self._admit_threshold for c in valid):
+            return early(ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[]), "out_of_scope")
+        relevant = [c for c in valid if c.score >= self._score_threshold]
         question_places, top_place = self._detect_places(query, relevant)
         places = [*question_places, *([top_place] if top_place else [])]
 
@@ -250,7 +262,19 @@ class RAGEngine:
             )
             parts.append(nudge)
 
+        if len(parts) > 1 and _ends_with_list(parts[0]):
+            # Tras una lista, la invitación va aparte para no quedar pegada al último punto.
+            return parts[0].rstrip() + "\n\n" + " ".join(parts[1:])
         return " ".join(parts)
+
+
+_LIST_ITEM = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s")
+
+
+def _ends_with_list(text: str) -> bool:
+    """Si la última línea del texto es un punto de una lista («- …», «* …», «1. …»)."""
+    lines = text.rstrip().splitlines()
+    return bool(lines) and bool(_LIST_ITEM.match(lines[-1]))
 
 
 def build_engine(settings: Settings | None = None) -> RAGEngine:
@@ -266,6 +290,7 @@ def build_engine(settings: Settings | None = None) -> RAGEngine:
         llm=build_llm_provider(settings),
         top_k=settings.rag_top_k,
         score_threshold=settings.rag_score_threshold,
+        admit_threshold=settings.rag_admit_threshold,
         places=get_place_directory(),
     )
 
