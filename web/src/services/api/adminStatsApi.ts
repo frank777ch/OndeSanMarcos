@@ -30,6 +30,7 @@ const gap = (r: Raw): Gap => ({
   query: String(r.query ?? ''),
   count: num(r.count),
   ...(typeof r.outcome === 'string' ? { outcome: r.outcome } : {}),
+  ...(typeof r.understood_query === 'string' && r.understood_query ? { understood: r.understood_query } : {}),
   lastAt: new Date(String(r.last_at)),
 })
 

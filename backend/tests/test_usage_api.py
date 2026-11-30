@@ -137,7 +137,7 @@ def test_rf_41_6_registra_error(store):
     from app.rag.providers import RagProviderError
 
     class Broken:
-        def answer_with_outcome(self, query):
+        def answer_with_outcome(self, query, history=()):
             raise RagProviderError("Gemini caído")
 
     app = create_app()
@@ -151,6 +151,37 @@ def test_rf_41_30_el_chat_se_guarda_enmascarado(chat, store):
     chat.post("/api/chat", json={"query": "mi DNI es 70123456, ¿dónde está la biblioteca?"})
     assert "70123456" not in store.chats[-1]["query"]
     assert "[número]" in store.chats[-1]["query"]
+
+
+def test_rf_42_14_registra_la_pregunta_entendida_enmascarada(chat, store):
+    history = [
+        {"role": "user", "text": "¿Dónde queda la Biblioteca Central? mi DNI es 70123456"},
+        {"role": "assistant", "text": "La Biblioteca Central queda en la Av. Amézaga 375."},
+    ]
+    chat.post("/api/chat", json={"query": "¿y a qué hora abre?", "history": history})
+    row = store.chats[-1]
+    assert row["query"] == "¿y a qué hora abre?"
+    assert row["understood_query"] == "¿y a qué hora abre? (Biblioteca Central Pedro Zulen)"
+    assert row["outcome"] == "answered"
+    # La conversación no se guarda: ni el DNI ni la pregunta anterior están en la fila.
+    assert "70123456" not in str(row)
+
+
+def test_rf_42_14_sin_cambio_no_se_guarda_pregunta_entendida(chat, store):
+    chat.post("/api/chat", json={"query": "horario de la biblioteca"})
+    assert store.chats[-1]["understood_query"] is None
+
+
+def test_rf_42_14_la_pregunta_entendida_se_enmascara():
+    store = FakeUsageStore()
+    UsageRecorder(lambda: store).record_chat("¿y eso?", "no_info", [], False, 10, "trámite del DNI 70123456")
+    assert store.chats[-1]["understood_query"] == "trámite del DNI [número]"
+
+
+def test_rf_42_14_si_solo_cambian_signos_no_se_guarda():
+    store = FakeUsageStore()
+    UsageRecorder(lambda: store).record_chat("¿y eso?", "no_info", [], False, 10, "Y eso")
+    assert store.chats[-1]["understood_query"] is None
 
 
 def test_rf_41_9_el_chat_responde_si_el_registro_falla():

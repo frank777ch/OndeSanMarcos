@@ -1,11 +1,18 @@
 import { act } from '@testing-library/react'
 import { ApiError } from '@/services/api/client'
 import type { ChatResponse } from '../types'
-import { useChatStore } from './useChatStore'
+import { HISTORY_SIZE, useChatStore } from './useChatStore'
 import { seedPlaces } from '@/test/fixtures/places'
 
 const sendChatQuery = vi.fn()
-vi.mock('@/services/api/chatApi', () => ({ sendChatQuery: (q: string) => sendChatQuery(q) }))
+/** Historial que recibió el cliente en cada llamada (HU-42). */
+const sentHistory = vi.fn()
+vi.mock('@/services/api/chatApi', () => ({
+  sendChatQuery: (q: string, history: unknown) => {
+    sentHistory(history)
+    return sendChatQuery(q)
+  },
+}))
 
 const reply = (over: Partial<ChatResponse> = {}): ChatResponse => ({
   answer: 'respuesta',
@@ -29,7 +36,8 @@ describe('useChatStore', () => {
   beforeEach(() => {
     seedPlaces()
     sendChatQuery.mockReset()
-    useChatStore.setState({ messages: [], status: 'idle', error: null, lastQuery: null })
+    sentHistory.mockReset()
+    useChatStore.setState({ messages: [], status: 'idle', error: null, lastQuery: null, lastHistory: [] })
   })
 
   it('RF-05.1 y RF-05.5: añade la pregunta y luego la respuesta, en orden', async () => {
@@ -143,5 +151,52 @@ describe('useChatStore', () => {
     sendChatQuery.mockResolvedValue(reply())
     await act(() => useChatStore.getState().send('hola'))
     expect(useChatStore.getState().messages).toHaveLength(2)
+  })
+
+  describe('HU-42: conversación', () => {
+    async function ask(question: string, answer = `respuesta a ${question}`) {
+      sendChatQuery.mockResolvedValueOnce(reply({ answer }))
+      await act(() => useChatStore.getState().send(question))
+    }
+
+    it('RF-42.1: la primera pregunta va sin historial; las siguientes, con los mensajes anteriores en orden', async () => {
+      await ask('¿Dónde queda la Biblioteca Central?', 'En la Av. Amézaga')
+      await ask('¿Y a qué hora abre?')
+      expect(sentHistory.mock.calls[0][0]).toEqual([])
+      expect(sentHistory.mock.calls[1][0]).toEqual([
+        { role: 'user', text: '¿Dónde queda la Biblioteca Central?' },
+        { role: 'assistant', text: 'En la Av. Amézaga' },
+      ])
+    })
+
+    it('RF-42.1: envía como mucho los últimos 6 mensajes', async () => {
+      for (const q of ['p1', 'p2', 'p3', 'p4']) await ask(q)
+      await ask('p5')
+      const history = sentHistory.mock.calls.at(-1)![0] as { text: string }[]
+      expect(history).toHaveLength(HISTORY_SIZE)
+      expect(history.map((m) => m.text)).toEqual([
+        'p2', 'respuesta a p2', 'p3', 'respuesta a p3', 'p4', 'respuesta a p4',
+      ])
+    })
+
+    it('RF-42.2: el reintento reenvía el mismo historial y el error no entra en la conversación', async () => {
+      await ask('¿Dónde queda la Biblioteca Central?', 'En la Av. Amézaga')
+      sendChatQuery.mockRejectedValueOnce(new ApiError('network', 'Sin conexión'))
+      await act(() => useChatStore.getState().send('¿Y a qué hora abre?'))
+      sendChatQuery.mockResolvedValueOnce(reply())
+      await act(() => useChatStore.getState().retry())
+      const [first, retried] = sentHistory.mock.calls.slice(1).map((c) => c[0])
+      expect(retried).toEqual(first)
+      expect(retried).toHaveLength(2)
+      expect(JSON.stringify(retried)).not.toContain('Sin conexión')
+    })
+
+    it('RF-42.3: la conversación vive solo en memoria (no se guarda en el navegador)', async () => {
+      const setItem = vi.spyOn(Storage.prototype, 'setItem')
+      await ask('¿Dónde queda la Biblioteca Central?')
+      await ask('¿Y a qué hora abre?')
+      expect(setItem).not.toHaveBeenCalled()
+      setItem.mockRestore()
+    })
   })
 })

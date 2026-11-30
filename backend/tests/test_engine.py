@@ -107,3 +107,81 @@ def test_rf_29_13_los_fragmentos_de_un_lugar_publicado_si_se_usan():
 def test_un_lugar_sin_horario_no_dice_horario_vacio():
     result = _engine([_lugar("quimera-tower", "Quimera Tower")]).answer("dónde queda quimera tower")
     assert "Horario" not in result.answer
+
+
+# --- HU-42: preguntas de seguimiento -----------------------------------------------------------
+
+BIBLIOTECA = _lugar("biblioteca-central", "Biblioteca Central", ["biblioteca central"])
+COMEDOR = _lugar("comedor", "Comedor Universitario", ["comedor"])
+RECTORADO = _lugar("rectorado", "Rectorado", ["rectorado"])
+CONVERSACION = [
+    ("user", "¿Dónde queda la Biblioteca Central?"),
+    ("assistant", 'La Biblioteca Central queda en la Av. Amézaga 375. Toca "Ver en mapa" para ubicarlo.'),
+]
+
+
+def _chunk(slug, text):
+    return RetrievedChunk(document=Document(id=f"place-{slug}", title=slug, text=text, place_id=slug), score=0.9)
+
+
+class _RecordingLLM(TemplateLLM):
+    """`TemplateLLM` que reescribe con un texto fijo y guarda lo que recibe `generate`."""
+
+    def __init__(self, rewrite=None):
+        self.rewrite, self.generated = rewrite, []
+
+    def rewrite_question(self, query, history):
+        return self.rewrite
+
+    def generate(self, query, contexts, history=()):
+        self.generated.append((query, list(history)))
+        return super().generate(query, contexts, history)
+
+
+def test_rf_42_4_rf_42_7_horario_de_seguimiento():
+    llm = _RecordingLLM("¿A qué hora abre la Biblioteca Central?")
+    engine = RAGEngine(
+        _FixedRetriever([_chunk("biblioteca-central", "La Biblioteca Central abre de 8:00 a 20:00.")]),
+        llm,
+        places=PlaceDirectory(lambda: [BIBLIOTECA, COMEDOR]),
+    )
+    result = engine.answer_with_outcome("¿Y a qué hora abre?", CONVERSACION)
+    assert result.outcome == "answered"
+    assert result.understood == "¿A qué hora abre la Biblioteca Central?"
+    assert "8:00 a 20:00" in result.response.answer
+    assert [loc.id for loc in result.response.locations] == ["biblioteca-central"]
+    # RF-42.8: la redacción recibe la conversación.
+    assert llm.generated == [("¿A qué hora abre la Biblioteca Central?", CONVERSACION)]
+
+
+def test_rf_42_5_sin_conversacion_la_misma_pregunta_se_rechaza():
+    engine = _engine([BIBLIOTECA])
+    assert engine.answer_with_outcome("¿Y a qué hora abre?").outcome == "out_of_scope"
+
+
+def test_rf_42_5_rf_42_10_con_template_llm_se_entiende_heredando_el_lugar():
+    engine = _engine([BIBLIOTECA], [_chunk("biblioteca-central", "La Biblioteca Central abre de 8:00 a 20:00.")])
+    result = engine.answer_with_outcome("¿Y a qué hora abre?", CONVERSACION)
+    assert result.outcome == "answered"
+    assert result.understood == "¿Y a qué hora abre? (Biblioteca Central)"
+    assert [loc.id for loc in result.response.locations] == ["biblioteca-central"]
+
+
+def test_rf_42_6_cambio_de_tema_solo_muestra_el_lugar_nuevo():
+    engine = _engine([BIBLIOTECA, COMEDOR], [_chunk("comedor", "El Comedor Universitario está junto a la puerta 3.")])
+    result = engine.answer_with_outcome("¿Dónde está el Comedor Universitario?", CONVERSACION)
+    assert result.understood is None
+    assert [loc.id for loc in result.response.locations] == ["comedor"]
+
+
+def test_rf_42_5_fuera_de_tema_sigue_fuera_con_conversacion():
+    result = _engine([BIBLIOTECA]).answer_with_outcome("¿Quién ganó el partido de ayer?", CONVERSACION)
+    assert result.outcome == "out_of_scope"
+    assert result.response.locations == []
+
+
+def test_rf_42_11_como_llego_de_seguimiento_traza_la_ruta():
+    conversacion = [("user", "¿qué es el rectorado?"), ("assistant", "El Rectorado es la sede del gobierno universitario.")]
+    result = _engine([RECTORADO, BIBLIOTECA]).answer_with_outcome("¿Y cómo llego?", conversacion)
+    assert result.response.draw_route is True
+    assert [loc.id for loc in result.response.locations] == ["rectorado"]

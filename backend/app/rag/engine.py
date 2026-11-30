@@ -1,6 +1,8 @@
 """Motor RAG: orquesta el pipeline completo de una consulta.
 
 Pasos:
+  0. Seguimiento — con la conversación abierta, la pregunta se convierte en una que se entiende
+     sola (HU-42). El resto del pipeline usa esa pregunta.
   1. Guardrails  — ¿la consulta es del dominio UNMSM? Si no, se declina.
   2. Recuperación — fragmentos más relevantes del corpus (top-k por coseno).
   3. Detección de lugares — por palabras clave de la consulta y por los
@@ -11,6 +13,8 @@ Pasos:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
 
@@ -19,7 +23,8 @@ from app.knowledge.places import CampusPlace
 from app.places.directory import PlaceDirectory, get_place_directory, seed_directory
 from app.rag import guardrails
 from app.rag.intent import wants_route
-from app.rag.llm import LLMProvider
+from app.rag.followup import resolve_question
+from app.rag.llm import LLMProvider, Turn
 from app.rag.providers import build_llm_provider, build_retriever
 from app.rag.retriever import RetrievedChunk, SupportsRetrieve
 from app.schemas.chat import ChatResponse, Coordinate, LocationResult
@@ -30,6 +35,16 @@ NO_INFO_MESSAGE = (
     "No tengo esa información oficial sobre el campus. Puedes preguntarme por "
     "lugares como el Rectorado, la Biblioteca Central o el Comedor Universitario."
 )
+
+
+@dataclass(frozen=True)
+class EngineAnswer:
+    """Respuesta del motor con lo que necesita el registro de uso (HU-41, HU-42)."""
+
+    response: ChatResponse
+    outcome: Outcome
+    understood: str | None = None
+    """La pregunta tal como se entendió con la conversación; `None` si no cambió (RF-42.14)."""
 
 
 class RAGEngine:
@@ -50,17 +65,23 @@ class RAGEngine:
         self._top_k = top_k
         self._score_threshold = score_threshold
 
-    def answer(self, query: str) -> ChatResponse:
+    def answer(self, query: str, history: Sequence[Turn] = ()) -> ChatResponse:
         """Responde una consulta siguiendo el pipeline RAG."""
-        return self.answer_with_outcome(query)[0]
+        return self.answer_with_outcome(query, history).response
 
-    def answer_with_outcome(self, query: str) -> tuple[ChatResponse, Outcome]:
-        """Como `answer`, más el resultado para el registro de uso (HU-41, RF-41.6)."""
+    def answer_with_outcome(self, original: str, history: Sequence[Turn] = ()) -> EngineAnswer:
+        """Como `answer`, más el resultado y la pregunta entendida para el registro de uso."""
+        query = resolve_question(original, history, self._places, self._llm)
+        understood = query if query != original else None
+
+        def result(response: ChatResponse, outcome: Outcome) -> EngineAnswer:
+            return EngineAnswer(response, outcome, understood)
+
         # Un lugar publicado que la consulta nombra es del dominio aunque su nombre no esté en el
-        # vocabulario de los guardrails (RF-29.14).
+        # vocabulario de los guardrails (RF-29.14). Se evalúa la pregunta entendida (RF-42.5).
         verdict = guardrails.check(query)
         if not verdict.allowed and not self._places.find(query):
-            return ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[]), "out_of_scope"
+            return result(ChatResponse(answer=guardrails.OUT_OF_SCOPE_MESSAGE, locations=[]), "out_of_scope")
 
         chunks = self._retriever.retrieve(query, self._top_k)
         # Los fragmentos de un lugar despublicado no se usan (RF-29.13).
@@ -74,12 +95,12 @@ class RAGEngine:
         places = self._detect_places(query, relevant)
 
         if not relevant and not places:
-            return ChatResponse(answer=NO_INFO_MESSAGE, locations=[]), "no_info"
+            return result(ChatResponse(answer=NO_INFO_MESSAGE, locations=[]), "no_info")
 
         draw_route = bool(places) and wants_route(query)
 
         contexts = [chunk.document.text for chunk in relevant]
-        body = self._llm.generate(query, contexts) if contexts else ""
+        body = self._llm.generate(query, contexts, history) if contexts else ""
         answer_text = self._compose(body, places, draw_route)
 
         locations = [
@@ -94,7 +115,7 @@ class RAGEngine:
             if draw_route
             else None
         )
-        return (
+        return result(
             ChatResponse(
                 answer=answer_text,
                 locations=locations,

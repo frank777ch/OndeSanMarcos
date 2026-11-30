@@ -44,6 +44,10 @@ UNANSWERED = [
     ("¿hay wifi en el comedor?", "no_info"),
     ("¿cómo contacto al decanato de medicina?", "no_info"),
     ("horario del bus interno", "no_info"),
+    # Preguntas de seguimiento (HU-42): el panel muestra cómo se entendieron.
+    ("¿y el de Letras?", "no_info", "horario de la biblioteca de la Facultad de Letras"),
+    ("¿y para posgrado?", "no_info", "requisitos de admisión para posgrado"),
+    ("¿y los sábados?", "no_info", "horario del Comedor Universitario los sábados"),
 ]
 EMPTY_SEARCHES = ["fotocopiadora", "cajero bcp", "gimnasio", "bibliotca letras", "estacionamiento", "tópico"]
 QUESTION_TEMPLATES = ["¿dónde queda {name}?", "horario de {name}", "¿qué hay en {name}?", "teléfono de {name}"]
@@ -135,7 +139,8 @@ def generate(
             for _ in range(rng.choice([0, 0, 0, 1, 1, 2, 3])):
                 asked = tick(3)
                 if rng.random() < 0.17:
-                    query, outcome = rng.choice(UNANSWERED)
+                    query, outcome, *rest = rng.choice(UNANSWERED)
+                    understood = rest[0] if rest else None
                     slugs: list[str] = []
                     route = False
                 else:
@@ -143,8 +148,10 @@ def generate(
                     route = rng.random() < 0.3
                     template = rng.choice(ROUTE_TEMPLATES if route else QUESTION_TEMPLATES)
                     query, outcome, slugs = template.format(name=place["name"]), "answered", [place["slug"]]
+                    understood = None
                 chats.append({
-                    "asked_at": asked, "query": query, "query_norm": normalize_query(query), "outcome": outcome,
+                    "asked_at": asked, "query": query, "query_norm": normalize_query(query),
+                    "understood_query": understood, "outcome": outcome,
                     "place_slugs": slugs, "draw_route": route,
                     "latency_ms": rng.randint(600, 4200) if outcome == "answered" else rng.randint(40, 900),
                 })
@@ -161,8 +168,9 @@ def insert(db: Database, usage: Sequence[dict], chats: Sequence[dict]) -> None:
                 [{f: row.get(f) for f in fields} for row in usage],
             )
             cur.executemany(
-                "insert into chat_logs (asked_at, query, query_norm, outcome, place_slugs, draw_route, latency_ms, simulated) "
-                "values (%(asked_at)s, %(query)s, %(query_norm)s, %(outcome)s, %(place_slugs)s, %(draw_route)s, %(latency_ms)s, true)",
+                "insert into chat_logs (asked_at, query, query_norm, understood_query, outcome, place_slugs, draw_route, "
+                "latency_ms, simulated) values (%(asked_at)s, %(query)s, %(query_norm)s, %(understood_query)s, %(outcome)s, "
+                "%(place_slugs)s, %(draw_route)s, %(latency_ms)s, true)",
                 list(chats),
             )
 

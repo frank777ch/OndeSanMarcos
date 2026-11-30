@@ -52,11 +52,11 @@ def usage(conn, kind, at, **fields):
     )
 
 
-def chat(conn, at, query, outcome, slugs=(), route=False):
+def chat(conn, at, query, outcome, slugs=(), route=False, understood=None):
     conn.execute(
-        "insert into chat_logs (asked_at, query, query_norm, outcome, place_slugs, draw_route, latency_ms) "
-        "values (%s, %s, %s, %s, %s, %s, 100)",
-        (at, query, query.lower(), outcome, list(slugs), route),
+        "insert into chat_logs (asked_at, query, query_norm, understood_query, outcome, place_slugs, draw_route, latency_ms) "
+        "values (%s, %s, %s, %s, %s, %s, %s, 100)",
+        (at, query, query.lower(), understood, outcome, list(slugs), route),
     )
 
 
@@ -183,6 +183,35 @@ def test_rf_41_10_purga_textos_y_conserva_filas(db, base, test_database_url):
         texts = [r["query"] for r in conn.execute("select query from chat_logs order by asked_at")]
         assert texts == [None, "pregunta nueva"]
         assert conn.execute("select query from usage_events").fetchone()["query"] is None
+
+
+# --- HU-42: pregunta entendida -------------------------------------------------------------------
+
+
+def test_rf_42_15_huecos_separados_por_pregunta_entendida(db, base, test_database_url):
+    with psycopg.connect(test_database_url, autocommit=True) as conn:
+        chat(conn, lima(2, 10), "¿y los sábados?", "no_info", understood="horario de la biblioteca los sábados")
+        chat(conn, lima(3, 10), "¿y los sábados?", "no_info", understood="Horario de la biblioteca los sábados")
+        chat(conn, lima(4, 10), "¿y los sábados?", "no_info", understood="horario del comedor los sábados")
+        chat(conn, lima(5, 10), "beca de posgrado", "no_info")
+    gaps = {(u["query"], u["understood_query"]): u["count"] for u in db.usage_gaps(WEEK)["unanswered"]}
+    assert gaps == {
+        ("¿y los sábados?", "Horario de la biblioteca los sábados"): 2,
+        ("¿y los sábados?", "horario del comedor los sábados"): 1,
+        ("beca de posgrado", None): 1,
+    }
+
+
+def test_rf_42_14_registro_real_y_purga_de_la_pregunta_entendida(db, base):
+    rec = UsageRecorder(lambda: db)
+    rec.record_chat("¿y eso?", "no_info", [], False, 10, "trámite del DNI 70123456")
+    with db.connection() as conn:
+        assert conn.execute("select understood_query from chat_logs").fetchone()["understood_query"] == "trámite del DNI [número]"
+        conn.execute("update chat_logs set asked_at = now() - interval '91 days'")
+    db.purge_usage_texts(90)
+    with db.connection() as conn:
+        row = conn.execute("select query, understood_query from chat_logs").fetchone()
+    assert row == {"query": None, "understood_query": None}
 
 
 # --- datos simulados (RF-41.31, 41.32) -------------------------------------------

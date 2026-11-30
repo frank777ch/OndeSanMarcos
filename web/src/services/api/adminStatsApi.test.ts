@@ -42,12 +42,18 @@ describe('adminStatsApi (RF-41.11)', () => {
     expect(r.eventsViewed).toEqual([{ eventId: 1, title: 'Feria', count: 1 }])
 
     get.mockResolvedValueOnce({
-      unanswered: [{ query: 'taxi', count: 2, outcome: 'out_of_scope', last_at: '2026-11-03T15:00:00Z' }],
+      unanswered: [
+        { query: 'taxi', count: 2, outcome: 'out_of_scope', understood_query: null, last_at: '2026-11-03T15:00:00Z' },
+        { query: '¿y eso?', count: 1, outcome: 'no_info', understood_query: 'horario del comedor', last_at: '2026-11-03T15:00:00Z' },
+      ],
       searches_without_results: [{ query: 'fotocopiadora', count: 1, last_at: '2026-11-03T15:00:00Z' }],
     })
     const g = await fetchStatsGaps(range)
     expect(g.unanswered[0].outcome).toBe('out_of_scope')
     expect(g.unanswered[0].lastAt.toISOString()).toBe('2026-11-03T15:00:00.000Z')
+    // RF-42.15: la pregunta entendida, solo cuando existe.
+    expect(g.unanswered[0]).not.toHaveProperty('understood')
+    expect(g.unanswered[1].understood).toBe('horario del comedor')
     expect(g.emptySearches[0]).not.toHaveProperty('outcome')
   })
 })

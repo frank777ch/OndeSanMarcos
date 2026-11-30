@@ -55,14 +55,21 @@ class UsageRecorder:
         place_slugs: Sequence[str],
         draw_route: bool,
         latency_ms: int,
+        understood: str | None = None,
     ) -> None:
-        """Una consulta al asistente con su resultado (RF-41.6)."""
+        """Una consulta al asistente con su resultado (RF-41.6) y la pregunta entendida (RF-42.14)."""
         try:
             masked = mask_pii(query)
+            query_norm = normalize_query(masked)
+            understood_masked = mask_pii(understood) if understood else None
+            # Solo si cambia algo más que mayúsculas, tildes o signos.
+            if understood_masked is not None and normalize_query(understood_masked) == query_norm:
+                understood_masked = None
             self._store_factory().insert_chat_log(
                 {
                     "query": masked,
-                    "query_norm": normalize_query(masked),
+                    "query_norm": query_norm,
+                    "understood_query": understood_masked,
                     "outcome": outcome,
                     "place_slugs": list(place_slugs),
                     "draw_route": draw_route,

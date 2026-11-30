@@ -56,6 +56,8 @@ export interface Gap {
   count: number
   /** Solo en las preguntas: `no_info`, `out_of_scope` o `error`. */
   outcome?: string
+  /** Solo en las preguntas de seguimiento: cómo la entendió el asistente con la conversación (HU-42). */
+  understood?: string
   lastAt: Date
 }
 

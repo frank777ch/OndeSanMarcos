@@ -3,13 +3,26 @@
 Reflejan exactamente el contrato que ya espera el frontend
 (`src/features/chat/types/index.ts`):
 
-    Petición:  { "query": string }
+    Petición:  { "query": string, "history"?: ChatTurn[] }
     Respuesta: { "answer": string, "locations": LocationResult[] }
 """
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+# Mensajes anteriores que acepta una consulta (HU-42, RF-42.13): 3 preguntas y sus respuestas.
+MAX_HISTORY = 6
+MAX_TURN_LENGTH = 2000
+
+
+class ChatTurn(BaseModel):
+    """Un mensaje anterior de la conversación abierta (HU-42)."""
+
+    role: Literal["user", "assistant"] = Field(..., description="Quién lo escribió.")
+    text: str = Field(..., min_length=1, max_length=MAX_TURN_LENGTH, description="Texto del mensaje.")
 
 
 class ChatRequest(BaseModel):
@@ -20,6 +33,14 @@ class ChatRequest(BaseModel):
         min_length=1,
         max_length=1000,
         description="Pregunta del usuario en lenguaje natural.",
+    )
+    history: list[ChatTurn] = Field(
+        default_factory=list,
+        max_length=MAX_HISTORY,
+        description=(
+            "Últimos mensajes de la conversación abierta, del más antiguo al más reciente (HU-42). "
+            "Sirven para entender preguntas de seguimiento; no se guardan."
+        ),
     )
 
 

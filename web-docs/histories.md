@@ -45,6 +45,7 @@
 | HU-39 | Id numérico de las categorías y `slug` aparte | ✅ Hecha |
 | HU-40 | Mapa propio de la universidad en 3D (Three.js) | ⬜ Pendiente |
 | HU-41 | Panel de estadísticas de uso | ✅ Hecha |
+| HU-42 | El asistente entiende preguntas de seguimiento | ✅ Hecha |
 
 **Avance: 20 de 35 historias hechas.** HU-22 a HU-35 tienen ID alto para no renumerar. Orden propuesto para los datos: HU-22 → 27 → 28 → 29 → 30 → 31 (lugares) y luego HU-32 → 33 → 34 → 35 (eventos); conviene terminarlos antes de HU-20. Al cerrar una historia hay que actualizar esta tabla y el ✅ de su título más abajo.
 
@@ -63,7 +64,7 @@ Estados: ⬜ pendiente · ✅ hecha
 | Épica | Historias |
 |---|---|
 | Fundación | HU-01 a HU-04 |
-| Asistente | HU-05 a HU-08 |
+| Asistente | HU-05 a HU-08, HU-42 |
 | Mapa | HU-09 a HU-12 |
 | Rutas y ubicación | HU-13 a HU-16 |
 | Extras y cierre | HU-17 a HU-20 |
@@ -120,6 +121,13 @@ Estados: ⬜ pendiente · ✅ hecha
 **Como** visitante, **quiero** que cuando el asistente nombre un lugar pueda verlo en el mapa **para** saber dónde queda.
 - Tarjeta de lugar dentro de la respuesta con botón "Ver en el mapa" que navega a `/mapa` y deja el lugar como objetivo.
 - **Aceptación:** al pulsar el botón se abre el mapa centrado en ese lugar con su ficha abierta (depende de HU-09 y HU-12).
+
+### HU-42 · El asistente entiende preguntas de seguimiento ✅
+**Como** visitante, **quiero** hacer preguntas que continúan la anterior («¿y a qué hora abre?») **para** conversar con el asistente sin repetir de qué lugar o tema hablo.
+- La web envía con cada pregunta los últimos mensajes de la conversación abierta; el asistente los usa para entender la pregunta y redactar la respuesta. No se guarda nada en el servidor: al recargar la página la conversación empieza de cero.
+- Fuera de alcance: guardar y volver a conversaciones anteriores (HU-07); aceptar preguntas del campus que no usan palabras del campus («¿dónde puedo almorzar?»), que es otra mejora (ver `mejoras-asistente.md`, punto 2).
+- Depende de: HU-05.
+- **Aceptación:** tras «¿Dónde queda la Biblioteca Central?», la pregunta «¿Y a qué hora abre?» se responde con el horario de la Biblioteca Central y su tarjeta, en vez de «Solo puedo ayudarte con temas de la UNMSM»; una pregunta completa sobre otro tema se responde sin mezclar el anterior.
 
 ---
 

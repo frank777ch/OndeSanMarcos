@@ -10,6 +10,12 @@ export interface Coordinate {
   longitude: number
 }
 
+/** Mensaje anterior de la conversación abierta, que se envía con cada pregunta (HU-42). */
+export interface ChatTurn {
+  role: 'user' | 'assistant'
+  text: string
+}
+
 /** Respuesta del asistente, ya normalizada a camelCase. */
 export interface ChatResponse {
   answer: string

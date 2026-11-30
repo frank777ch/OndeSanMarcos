@@ -787,8 +787,9 @@ class Database:
     def insert_chat_log(self, row: dict) -> None:
         with self.connection() as conn:
             conn.execute(
-                "insert into chat_logs (query, query_norm, outcome, place_slugs, draw_route, latency_ms) "
-                "values (%(query)s, %(query_norm)s, %(outcome)s, %(place_slugs)s, %(draw_route)s, %(latency_ms)s)",
+                "insert into chat_logs (query, query_norm, understood_query, outcome, place_slugs, draw_route, latency_ms) "
+                "values (%(query)s, %(query_norm)s, %(understood_query)s, %(outcome)s, %(place_slugs)s, "
+                "%(draw_route)s, %(latency_ms)s)",
                 row,
             )
 
@@ -797,7 +798,7 @@ class Database:
         with self.connection() as conn:
             with conn.transaction():
                 a = conn.execute(
-                    "update chat_logs set query = null, query_norm = null "
+                    "update chat_logs set query = null, query_norm = null, understood_query = null "
                     "where query is not null and asked_at < now() - make_interval(days => %s)",
                     (days,),
                 ).rowcount

@@ -137,6 +137,8 @@ class RankingsOut(BaseModel):
 
 class UnansweredQuery(BaseModel):
     query: str
+    understood_query: str | None = None
+    """Cómo se entendió con la conversación, si fue distinta (HU-42, RF-42.15)."""
     count: int
     outcome: str
     last_at: datetime

@@ -294,18 +294,23 @@ def rankings(conn: Any, period: Period) -> dict:
 
 
 def gaps(conn: Any, period: Period) -> dict:
-    """Preguntas sin respuesta y búsquedas sin resultado más frecuentes (RF-41.20)."""
+    """Preguntas sin respuesta y búsquedas sin resultado más frecuentes (RF-41.20).
+
+    Las preguntas se agrupan por el texto original y por cómo se entendieron (HU-42, RF-42.15):
+    «¿y a qué hora abre?» sobre la biblioteca y sobre el comedor son huecos distintos.
+    """
     params = {**period.params(), "limit": GAPS_LIMIT}
     unanswered = conn.execute(
         """
         select (array_agg(query order by asked_at desc))[1] as query,
+               (array_agg(understood_query order by asked_at desc))[1] as understood_query,
                count(*) as count,
                (array_agg(outcome order by asked_at desc))[1] as outcome,
                max(asked_at) as last_at
         from chat_logs
         where outcome <> 'answered' and query_norm is not null and query_norm <> ''
           and asked_at >= %(start)s and asked_at < %(end)s
-        group by query_norm
+        group by query_norm, lower(understood_query)
         order by count desc, last_at desc
         limit %(limit)s
         """,

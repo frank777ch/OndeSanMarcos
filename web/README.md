@@ -54,7 +54,7 @@ La pestaña **Estadísticas** (`/admin/estadisticas`) muestra, para los últimos
 - Visitas, consultas y rutas por día, con vista de tabla.
 - Un mapa de calor por día de la semana y hora de Lima.
 - Rankings de lugares vistos, destinos de ruta, lugares que menciona el asistente (y los que nunca menciona) y eventos vistos. Clic en un lugar abre su edición.
-- Las preguntas sin respuesta y las búsquedas sin resultado más frecuentes.
+- Las preguntas sin respuesta y las búsquedas sin resultado más frecuentes. Una pregunta de seguimiento muestra debajo cómo la entendió el asistente (HU-42).
 
 Los gráficos son SVG propios (sin librería), con los colores `--color-series-*` del tema.
 
@@ -66,6 +66,10 @@ La web pública registra el uso con `track()` (`src/lib/usage/track.ts`). Junta 
 - los eventos que muestra una ficha.
 
 Los errores se descartan sin afectar a la web. No registra nada en las pruebas ni con `VITE_USE_MOCK_CHAT=true`. Para ver el panel con datos en local: `./scripts/dev.sh stats-demo`.
+
+## Conversación con el asistente (HU-42)
+
+Con cada pregunta, `useChatStore` envía los últimos 6 mensajes de la conversación abierta (`history` en `POST /api/chat`). Así el asistente entiende preguntas de seguimiento como «¿y a qué hora abre?». La primera pregunta va sin `history`. «Reintentar» reenvía el mismo historial, y los errores no forman parte de él. La conversación vive solo en memoria: al recargar la página empieza de cero. El mock (`VITE_USE_MOCK_CHAT=true`) ignora el historial.
 
 ## Perfil del administrador
 

@@ -22,7 +22,7 @@ backend/
 │   ├── main.py            # FastAPI: /health + router del chat
 │   ├── config.py          # Settings (pydantic-settings): RAG_USE_MOCK, top_k, umbral, DATABASE_URL...
 │   ├── api/chat.py        # POST /api/chat  → motor RAG
-│   ├── schemas/chat.py    # ChatRequest / ChatResponse / LocationResult / Coordinate
+│   ├── schemas/chat.py    # ChatRequest (con history) / ChatTurn / ChatResponse / LocationResult / Coordinate
 │   ├── knowledge/         # base de conocimiento
 │   │   ├── places.py      #   lugares del campus (37, espejo del front)
 │   │   ├── corpus.py      #   corpus oficial (41 docs, derivado de sources/unmsm_info.md)
@@ -50,7 +50,8 @@ Pipeline de una consulta:
 
 ```mermaid
 flowchart LR
-    q["POST /api/chat<br/>{ query }"] --> g{"Guardrails<br/>¿tema UNMSM?<br/>(léxico + raíces)"}
+    q["POST /api/chat<br/>{ query, history? }"] --> f["Seguimiento (HU-42)<br/>pregunta que se entiende sola"]
+    f --> g{"Guardrails<br/>¿tema UNMSM?<br/>(léxico + raíces)"}
     g -->|No| d["Declina"]
     g -->|Sí| r["Retriever<br/>pgvector (Postgres)<br/>+ embeddings Gemini"]
     r --> p["Detección de lugares<br/>(keywords + mejor doc)"]
@@ -335,10 +336,23 @@ Tablas `usage_events` y `chat_logs` (migración V14). Guardan el uso **anónimo*
 
 | Método | Ruta | Body | Respuesta |
 |--------|------|------|-----------|
-| `POST` | `/api/chat` | `{ "query": string }` | `{ "answer", "locations": LocationResult[], "draw_route": bool, "destination": Coordinate? }` |
+| `POST` | `/api/chat` | `{ "query": string, "history"?: ChatTurn[] }` | `{ "answer", "locations": LocationResult[], "draw_route": bool, "destination": Coordinate? }` |
 | `GET`  | `/health` | — | `{ "status": "ok", ... }` |
 
-`LocationResult = { id, name, schedule? }` · `Coordinate = { latitude, longitude }`.
+`LocationResult = { id, name, schedule? }` · `Coordinate = { latitude, longitude }` ·
+`ChatTurn = { role: "user" | "assistant", text }`.
+
+**Preguntas de seguimiento (HU-42).** `history` son los últimos mensajes de la conversación
+abierta (como mucho 6, de 1 a 2000 caracteres cada uno; si no, 422). Con ellos el motor
+convierte la pregunta en una que se entiende sola antes de los guardrails
+(`app/rag/followup.py`): «¿y a qué hora abre?» tras hablar de la Biblioteca Central pasa a
+ser una pregunta sobre ella.
+- Si no hay `history` o la pregunta nombra un lugar, se usa tal cual.
+- Si no, el LLM la reescribe: es una llamada corta más, de 100 tokens.
+- Sin LLM (`RAG_USE_MOCK=true`) o si la reescritura falla, se hereda el último lugar de la conversación. Solo se hace con preguntas que parecen de seguimiento: empiezan por «y» o tienen 4 palabras o menos.
+
+La conversación no se guarda. El registro de uso guarda la pregunta entendida, si cambió, en
+`chat_logs.understood_query` (V15), enmascarada y con la misma purga a 90 días.
 Para consultas de navegación ("cómo llego a…"), `draw_route` es `true` y
 `destination` trae las coordenadas del lugar (HU-2.3). El **frontend ya consume este
 endpoint por defecto** (apunta al backend de Render; el mock del chat solo se activa

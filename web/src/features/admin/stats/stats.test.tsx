@@ -46,7 +46,16 @@ const RANKINGS: StatsRankings = {
   eventsViewed: [{ eventId: 1, title: 'Feria del Libro', count: 7 }],
 }
 const GAPS: StatsGaps = {
-  unanswered: [{ query: '¿cuánto cuesta un taxi?', count: 4, outcome: 'out_of_scope', lastAt: new Date('2026-11-03T15:00:00Z') }],
+  unanswered: [
+    { query: '¿cuánto cuesta un taxi?', count: 4, outcome: 'out_of_scope', lastAt: new Date('2026-11-03T15:00:00Z') },
+    {
+      query: '¿Y el de Letras?',
+      count: 2,
+      outcome: 'no_info',
+      understood: 'horario de la biblioteca de Letras',
+      lastAt: new Date('2026-11-03T16:00:00Z'),
+    },
+  ],
   emptySearches: [{ query: 'fotocopiadora', count: 6, lastAt: new Date('2026-11-03T15:00:00Z') }],
 }
 
@@ -139,6 +148,14 @@ describe('AdminStatsPage', () => {
     const searches = screen.getByRole('table', { name: 'Búsquedas sin resultado' })
     expect(within(searches).getByRole('row', { name: /fotocopiadora.*6/ })).toBeInTheDocument()
     expect(within(searches).queryByText('Resultado')).not.toBeInTheDocument()
+  })
+
+  it('RF-42.15: una pregunta de seguimiento muestra cómo se entendió', async () => {
+    renderPage()
+    const questions = await screen.findByRole('table', { name: 'Preguntas sin respuesta' })
+    const row = within(questions).getByRole('row', { name: /¿Y el de Letras\?/ })
+    expect(row).toHaveTextContent('Entendida como: horario de la biblioteca de Letras')
+    expect(within(questions).getByRole('row', { name: /taxi/ })).not.toHaveTextContent('Entendida como')
   })
 
   it('RF-41.29: un bloque con error no rompe los demás y se puede reintentar', async () => {

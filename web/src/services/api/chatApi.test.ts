@@ -37,6 +37,22 @@ describe('sendChatQuery', () => {
     expect(JSON.parse(init.body)).toEqual({ query: '¿Dónde queda la biblioteca?' })
   })
 
+  it('RF-42.12: sin historial el cuerpo es solo { query }', async () => {
+    backend({ answer: 'hola', locations: [] })
+    await sendChatQuery('hola', [])
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ query: 'hola' })
+  })
+
+  it('RF-42.1: con historial lo envía junto a la pregunta', async () => {
+    backend({ answer: 'hola', locations: [] })
+    const history = [
+      { role: 'user' as const, text: '¿Dónde queda la Biblioteca Central?' },
+      { role: 'assistant' as const, text: 'En la Av. Amézaga' },
+    ]
+    await sendChatQuery('¿Y a qué hora abre?', history)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ query: '¿Y a qué hora abre?', history })
+  })
+
   it('RF-04.15: pasa draw_route y destination a camelCase', async () => {
     backend({
       answer: 'Te guío',

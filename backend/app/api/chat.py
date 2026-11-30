@@ -31,18 +31,22 @@ def chat(
     """Responde una consulta del usuario usando el motor RAG."""
     started = time.perf_counter()
     try:
-        response, outcome = engine.answer_with_outcome(request.query)
+        # La conversación solo sirve para entender la pregunta; no se guarda (HU-42, RF-42.14).
+        history = [(turn.role, turn.text) for turn in request.history]
+        result = engine.answer_with_outcome(request.query, history)
     except Exception:
         # El error se registra aquí mismo: la excepción corta la respuesta y las tareas en segundo plano.
         recorder.record_chat(request.query, "error", [], False, _ms(started))
         raise
+    response = result.response
     background.add_task(
         recorder.record_chat,
         request.query,
-        outcome,
+        result.outcome,
         [location.id for location in response.locations],
         response.draw_route,
         _ms(started),
+        result.understood,
     )
     return response
 
