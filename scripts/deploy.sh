@@ -10,6 +10,11 @@
 #                      carga en producción los datos exportados con ./scripts/export-data.sh (lugares,
 #                      categorías, eventos, vectores e imágenes). REEMPLAZA esas tablas
 #   backup             guarda un dump de la base y una copia de las imágenes en ~/deploys/backups/ondesanmarcos/
+#   stats-demo [--weeks N] [--clear] [--yes]
+#                      SOLO PARA PRUEBAS DE DESPLIEGUE: llena el panel de estadísticas con uso simulado sobre
+#                      los lugares y eventos de la base (6 semanas por defecto). Pide confirmación. Vuelve a
+#                      generarlos desde cero cada vez; --clear los borra sin tocar el uso real. Córrelo después
+#                      de un restore (el restore cambia los ids de los lugares)
 #   status             estado de los contenedores
 #   logs [servicio]    sigue los logs (db | migrate | garage | backend | web)
 #   psql               consola SQL de la base
@@ -251,6 +256,21 @@ PY
     done
     ;;
 
+  stats-demo)
+    load_prod_env
+    yes=""
+    args=()
+    for arg in "$@"; do
+      if [ "$arg" = "--yes" ]; then yes="--yes"; else args+=("$arg"); fi
+    done
+    clear=0
+    for arg in "${args[@]+"${args[@]}"}"; do [ "$arg" = "--clear" ] && clear=1; done
+    if [ "$clear" = 0 ]; then
+      confirm "Se cargarán datos de uso SIMULADOS en esta base (solo para pruebas de despliegue; se mezclarían con el uso real)." "$yes" \
+        || { echo "Cancelado."; exit 0; }
+    fi
+    docker compose exec -T backend python -m app.usage.simulate --allow-production "${args[@]+"${args[@]}"}"
+    ;;
   status) load_prod_env; docker compose ps ;;
   logs) load_prod_env; docker compose logs -f --tail 100 "$@" ;;
   psql) load_prod_env; docker compose exec db psql -U "$DB_USER" -d "$DB_NAME" "$@" ;;

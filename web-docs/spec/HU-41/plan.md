@@ -139,3 +139,7 @@ A mano: el escenario 5 (apagar el backend y usar la web), el escenario 8 (`./scr
   - **Las búsquedas se guardan normalizadas** (sin tildes ni mayúsculas) para agruparlas.
   - **`tests/conftest.py` reemplaza el registrador** por uno en memoria: los tests del chat escribían en la base de desarrollo si `DATABASE_URL` estaba definida.
   - **Colores de las series** (`--color-series-1..3`) validados con el validador de paletas (CVD ΔE ≥ 12). En claro dos quedan bajo 3:1 de contraste, por eso el gráfico tiene leyenda, tooltip y vista de tabla.
+- 2026-11-30 · Datos simulados en el despliegue de prueba:
+  - `app.usage.simulate` acepta `--allow-production`, que solo pasa `./scripts/deploy.sh stats-demo` tras pedir confirmación (`--yes` la omite y `--clear` no la pide).
+  - Descartada una migración: Flyway la aplicaría en todos los entornos y los datos falsos quedarían para siempre en la producción real.
+  - El comando abre su propia conexión en vez de la compartida de `get_database`: al cerrarla dejaba inservible el pool cacheado si se llamaba dos veces en el mismo proceso.

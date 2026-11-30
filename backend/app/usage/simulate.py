@@ -9,7 +9,9 @@ Uso:
     python -m app.usage.simulate --weeks 10 --seed 7
     python -m app.usage.simulate --clear         # borra solo los datos simulados
 
-Solo corre con `APP_ENV=development` (RF-41.32).
+Solo corre con `APP_ENV=development`, salvo con `--allow-production` (RF-41.32): para llenar el panel
+en una prueba de despliegue. Esa opción solo la pasa `./scripts/deploy.sh stats-demo`, que pide
+confirmación antes. Nunca en una producción con uso real: los datos simulados se mezclarían con él.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from typing import Any
 
 from app.config import Settings, get_settings
 from app.events.timeutil import LIMA
-from app.rag.db import Database, get_database
+from app.rag.db import Database
 from app.usage.privacy import normalize_query
 
 # Peso de cada hora del día (hora de Lima): clases de 8 a 20, casi nada de madrugada.
@@ -52,10 +54,11 @@ class NotAllowedError(RuntimeError):
     """El comando solo corre en desarrollo."""
 
 
-def ensure_development(settings: Settings) -> None:
-    if settings.app_env != "development":
+def ensure_development(settings: Settings, allow_production: bool = False) -> None:
+    if settings.app_env != "development" and not allow_production:
         raise NotAllowedError(
-            f"Los datos simulados solo se generan con APP_ENV=development (ahora: {settings.app_env!r})."
+            f"Los datos simulados solo se generan con APP_ENV=development (ahora: {settings.app_env!r}). "
+            "En una prueba de despliegue usa ./scripts/deploy.sh stats-demo."
         )
 
 
@@ -181,19 +184,28 @@ def load_catalog(db: Database) -> tuple[list[dict], list[dict]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Datos de uso simulados para el panel de estadísticas (solo desarrollo).")
+    parser = argparse.ArgumentParser(description="Datos de uso simulados para el panel de estadísticas (desarrollo o prueba de despliegue).")
     parser.add_argument("--weeks", type=int, default=6, help="Semanas hacia atrás desde hoy (por defecto 6).")
     parser.add_argument("--seed", type=int, default=41, help="Semilla para repetir los mismos datos.")
     parser.add_argument("--clear", action="store_true", help="Borra los datos simulados y no genera nuevos.")
+    parser.add_argument(
+        "--allow-production",
+        action="store_true",
+        help="Permite correr fuera de desarrollo (prueba de despliegue). Lo usa deploy.sh stats-demo.",
+    )
     args = parser.parse_args(argv)
 
     settings = get_settings()
     try:
-        ensure_development(settings)
+        ensure_development(settings, args.allow_production)
     except NotAllowedError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
-    db = get_database(settings)
+    if not settings.database_url:
+        print("Error: falta DATABASE_URL.", file=sys.stderr)
+        return 2
+    # Conexión propia (no la compartida de `get_database`): se cierra al terminar sin afectar a nadie.
+    db = Database(settings.database_url, timeout=float(settings.db_connect_timeout))
     try:
         return _run(db, args)
     finally:

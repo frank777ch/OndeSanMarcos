@@ -232,3 +232,21 @@ def test_restore_de_lugares_no_borra_el_uso(db, filled, test_database_url):
         conn.execute("truncate place_categories, places, events, documents restart identity cascade")
         assert conn.execute("select count(*) from usage_events").fetchone()[0] > 0
         assert conn.execute("select count(*) from chat_logs").fetchone()[0] > 0
+
+
+def test_rf_41_32_con_allow_production_corre_fuera_de_desarrollo(monkeypatch, base, test_database_url, capsys):
+    """La prueba de despliegue (`deploy.sh stats-demo`) pasa `--allow-production`."""
+    from app.config import get_settings
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DATABASE_URL", test_database_url)
+    get_settings.cache_clear()
+    try:
+        assert simulate.main(["--allow-production", "--weeks", "1"]) == 0
+        assert "Datos simulados:" in capsys.readouterr().out
+        assert simulate.main(["--allow-production", "--clear"]) == 0
+    finally:
+        get_settings.cache_clear()
+    with psycopg.connect(test_database_url) as conn:
+        assert conn.execute("select count(*) from usage_events where simulated").fetchone()[0] == 0
+

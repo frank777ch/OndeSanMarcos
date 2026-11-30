@@ -315,7 +315,8 @@ Tablas `usage_events` y `chat_logs` (migración V14). Guardan el uso **anónimo*
 - **Estadísticas** (sesión de administrador): `GET /api/admin/stats/{summary,activity,rankings,gaps}?from=YYYY-MM-DD&to=YYYY-MM-DD` (días de Lima; por defecto los últimos 30, máximo 365).
 - **Privacidad:** no se guarda IP ni user agent (la IP solo se usa en memoria para el límite). Antes de guardar, los correos se reemplazan por `[correo]` y las secuencias de 7 o más dígitos por `[número]`. A los 90 días el texto pasa a `null` y la fila se conserva para los conteos; la purga corre al arrancar y una vez al día.
 - **Sin claves foráneas** a `places`/`events`: `deploy.sh restore` trunca esas tablas con `cascade` y se llevaría el registro. `export-data.sh` no exporta estas tablas.
-- **Datos simulados** (solo con `APP_ENV=development`): `./scripts/dev.sh stats-demo [--weeks N]` genera semanas de uso verosímil sobre los lugares y eventos reales (`simulated = true`; al repetirlo se regeneran desde cero). `./scripts/dev.sh stats-demo --clear` los borra sin tocar el uso real.
+- **Datos simulados:** `./scripts/dev.sh stats-demo [--weeks N]` genera semanas de uso verosímil sobre los lugares y eventos reales (`simulated = true`; al repetirlo se regeneran desde cero). `./scripts/dev.sh stats-demo --clear` los borra sin tocar el uso real. Fuera de `APP_ENV=development` el comando se niega a correr.
+- **En una prueba de despliegue** (en el VPS): `./scripts/deploy.sh stats-demo` hace lo mismo, tras pedir confirmación; por dentro pasa `--allow-production`. Córrelo después de un `restore`, porque el restore cambia los ids de los lugares. `./scripts/deploy.sh stats-demo --clear` los borra. No lo uses en una producción con uso real: los datos simulados se mezclarían con él.
 
 ## 🔐 Login de administrador
 

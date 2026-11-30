@@ -72,7 +72,7 @@ Hoy no se guarda nada de cómo se usa la web: no sabemos qué lugares se miran, 
 | ID | Requisito |
 |---|---|
 | RF-41.31 | Debe existir un comando de desarrollo que llene el registro de uso con datos simulados verosímiles (varias semanas, con más actividad entre semana y en horario de clases, sobre los lugares y eventos reales de la base), marcados como simulados para poder borrarlos con el mismo comando. |
-| RF-41.32 | El comando debe negarse a correr fuera del entorno de desarrollo. |
+| RF-41.32 | El comando debe negarse a correr fuera del entorno de desarrollo, salvo que se pida de forma explícita para una prueba de despliegue: un comando del despliegue que pide confirmación antes de cargar los datos. |
 
 ## 4. Escenarios de aceptación
 **Escenario 1: un lugar visto** (RF-41.1, 41.16)
@@ -127,3 +127,4 @@ Resueltas el 2026-11-30:
 - 2026-11-30 · Ajustes al planificar: no existe una ficha propia de evento (los eventos se ven en la ficha del lugar), así que `event_view` se registra ahí (RF-41.4). La web aún no traza rutas desde el chat, así que las rutas del asistente se cuentan desde el registro del backend (RF-41.3, 41.17, escenario 3).
 - 2026-11-30 · Código implementado y probado (backend con integración y web). Pendiente la verificación manual en el navegador (T27).
 - 2026-11-30 · Revisión en el navegador: se corrigieron el padding horizontal, un segundo scroll (los textos `sr-only` estiraban el `main` del layout), los saltos al abrir o cerrar la barra lateral (columnas fijas en los KPIs y SVG que escala mientras se mide) y las etiquetas de cambio partidas en los KPIs. Historia cerrada.
+- 2026-11-30 · RF-41.32 cambia: el despliegue de prueba también puede tener datos simulados con `./scripts/deploy.sh stats-demo`, que pide confirmación. No se hace con una migración porque se aplicaría en todos los entornos y quedaría en la producción real.
