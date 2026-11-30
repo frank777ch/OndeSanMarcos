@@ -33,7 +33,8 @@ export function MessageList() {
         className="h-full overflow-y-auto"
       >
         {/* La barra de desplazamiento queda en el borde; el contenido va en una columna de 48 rem. */}
-        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-6">
+        {/* Mensajes un poco más pequeños en móvil (13,5 px sobre la base del 90 %); 16 px desde md. */}
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 py-6 text-[0.9375rem] md:px-6 md:text-base">
           {messages.length === 0 && status === 'idle' && <ChatWelcome />}
           {messages.map((m) =>
             m.role === 'user' ? (
