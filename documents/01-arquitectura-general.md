@@ -2,6 +2,11 @@
 
 Este documento describe la arquitectura de **OndeSanMarcos** de extremo a extremo: qué piezas existen, **cómo se conecta el frontend con el backend**, qué servicios viven en cada lado y cómo se despliega todo.
 
+> **Vigencia.** Las secciones 1.1–1.7 describen la arquitectura de los sprints 1–3
+> (app móvil + backend en Render + Supabase). La arquitectura **actual** —app web,
+> panel de administración y todo el sistema en un VPS— está en
+> [1.8 Vista global actual](#18-vista-global-actual-web--vps).
+
 ---
 
 ## 1.1 Visión de alto nivel (diagrama de contexto)
@@ -280,3 +285,99 @@ graph TB
     classDef done fill:#dcfce7,stroke:#16a34a,color:#14532d;
     classDef planned fill:#f1f5f9,stroke:#94a3b8,stroke-dasharray:5 5,color:#64748b;
 ```
+
+---
+
+## 1.8 Vista global actual (web + VPS)
+
+Estado del sistema desde la rama `feat/web` (noviembre 2026). Cambios
+principales respecto a 1.1–1.7:
+
+- Nuevo cliente **web** (React + Vite) con mapa 3D propio (three.js sobre
+  Mapbox GL), asistente, rutas «Cómo llegar» y avatar que sigue la ubicación.
+- **Panel de administración** (`/admin`) con login propio (JWT emitido por el
+  backend): lugares, categorías, eventos, portadas y estadísticas de uso.
+- La base de conocimiento pasa de Supabase a **Postgres propio con pgvector**,
+  versionado con migraciones **Flyway** (ver [09](./09-pgvector-supabase.md)).
+- Portadas de lugares en **Garage** (almacenamiento compatible con S3).
+- Todo corre en **un VPS de Hetzner** con Docker Compose y **Traefik**
+  (ver [10](./10-despliegue-hetzner-traefik.md)); Render queda retirado.
+
+```mermaid
+graph TB
+    visitante(["Visitante / estudiante UNMSM"])
+    admin(["Administrador"])
+
+    subgraph clientes["Clientes"]
+        direction LR
+        webapp["App web · React + Vite<br/>Mapa 3D (three.js + Mapbox GL)<br/>Asistente · Cómo llegar · Avatar · Eventos"]:::done
+        adminui["Panel admin /admin<br/>Lugares · Categorías · Eventos<br/>Portadas · Estadísticas · Perfil"]:::done
+        mobile["App móvil · React Native + Expo<br/>build EAS (Android / iOS)"]:::legacy
+    end
+
+    cf["Cloudflare<br/>DNS + proxy"]
+
+    subgraph vps["VPS Hetzner · Docker Compose"]
+        direction TB
+        traefik["Traefik<br/>TLS Let's Encrypt · 80→443 · rate limiting"]
+        nginx["web · nginx<br/>build estático de Vite<br/>ondesanmarcos.site"]:::done
+
+        subgraph be["backend · FastAPI + Uvicorn · api.ondesanmarcos.site"]
+            direction TB
+            pub["API pública<br/>/api/chat · /api/places · /api/events<br/>/api/usage · /health"]:::done
+            adm["API admin (JWT)<br/>/api/auth · /api/admin/places · categories<br/>events · place-images · stats"]:::done
+            rag["Motor RAG<br/>guardrails · intención · seguimiento<br/>retriever pgvector · generación"]:::done
+            sync["Sincronización<br/>lugares y eventos → conocimiento"]:::done
+        end
+
+        db[("Postgres 16 + pgvector<br/>documents · places · categories<br/>events · admin_users · usage")]
+        migrate["migrate · Flyway<br/>corre en cada despliegue"]
+        garage[("Garage · S3<br/>portadas de lugares<br/>img.ondesanmarcos.site")]
+    end
+
+    subgraph ext["Servicios externos"]
+        gemini["Google Gemini<br/>LLM + embeddings"]
+        mapbox["Mapbox<br/>teselas y estilos"]
+        supa["Supabase Auth<br/>solo app móvil"]
+        render["Render<br/>ondesanmarcos-backend (suspendido)"]:::legacy
+    end
+
+    visitante --> webapp
+    visitante --> mobile
+    admin --> adminui
+
+    webapp -->|HTTPS| cf
+    adminui -->|HTTPS| cf
+    cf --> traefik
+    traefik --> nginx
+    traefik --> pub
+    traefik --> adm
+    traefik --> garage
+
+    pub --> rag
+    rag -->|"match_documents (coseno)"| db
+    rag -->|"prompt + contexto"| gemini
+    pub --> db
+    adm --> db
+    adm -->|"sube portadas"| garage
+    adm --> sync --> db
+    migrate --> db
+
+    webapp -->|SDK| mapbox
+    mobile -->|SDK| mapbox
+    mobile -->|"login / sesión"| supa
+    mobile -.->|"API por defecto aún apunta aquí"| render
+
+    classDef done fill:#dcfce7,stroke:#16a34a,color:#14532d;
+    classDef legacy fill:#f1f5f9,stroke:#94a3b8,stroke-dasharray:5 5,color:#64748b;
+```
+
+**Pendientes que muestra el diagrama**
+
+- La app móvil usa por defecto `https://ondesanmarcos-backend.onrender.com`
+  (`frontend/src/constants/config.ts`), servicio hoy suspendido: debe apuntar a
+  `https://api.ondesanmarcos.site` o definir `EXPO_PUBLIC_API_URL` en el build.
+- La app móvil sigue autenticando con Supabase, mientras el backend ya no lo
+  usa; falta decidir si se mantiene o se migra.
+- La rama `deploy/vps-produccion` (PR #17, Docker + Caddy) es un esquema de
+  despliegue alternativo al de Traefik y no está integrado.
